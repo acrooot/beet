@@ -4,8 +4,8 @@
   "description": "A living garden for the people in your life.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1a050a",
-  "theme_color": "#1a050a",
+  "background_color": "#FAF8F5",
+  "theme_color": "#FAF8F5",
   "icons": [
     { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "/static/icon-180.png", "sizes": "180x180", "type": "image/png" }

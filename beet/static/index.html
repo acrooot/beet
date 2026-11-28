@@ -5,192 +5,183 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Beet</title>
 <meta name="description" content="A living garden for the people in your life.">
-<meta name="theme-color" content="#1a050a" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#fff4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#FAF8F5" id="theme-color">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Beet">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+  /* ── tokens ─────────────────────────────────────────────────────────
+     --glow and --bg follow the time of day (set in JS); everything else follows the system. */
   :root {
-    --bg-a: #ffffff; --bg-b: #fff0f3; --bg-c: #f1bccb; --glow: rgba(138, 28, 56, 0.16);
-    --ink: #2b0a14; --muted: rgba(43, 10, 20, 0.58); --faint: rgba(43, 10, 20, 0.34);
-    --accent: #b3214a; --accent-soft: rgba(179, 33, 74, 0.10);
-    --line: rgba(43, 10, 20, 0.10); --glass: rgba(255, 255, 255, 0.55); --glass-line: rgba(255, 255, 255, 0.8);
-    --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --glow: #E7F0E9; --bg: #FAF8F5;
+    --ink: #191A18; --muted: rgba(25, 26, 24, 0.62); --faint: rgba(25, 26, 24, 0.40);
+    --line: rgba(25, 26, 24, 0.08); --line-strong: rgba(25, 26, 24, 0.16);
+    --sage: #38664E; --beet: #8A3B4B;
+    --serif: "Newsreader", Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg-a: #4a0e1e; --bg-b: #1a050a; --bg-c: #000000; --glow: rgba(255, 92, 135, 0.14);
-      --ink: #fbeef1; --muted: rgba(251, 238, 241, 0.6); --faint: rgba(251, 238, 241, 0.32);
-      --accent: #ff7a9c; --accent-soft: rgba(255, 122, 156, 0.12);
-      --line: rgba(255, 255, 255, 0.09); --glass: rgba(255, 255, 255, 0.05); --glass-line: rgba(255, 255, 255, 0.10);
+      --glow: #14211D; --bg: #101111;
+      --ink: #ECEBE6; --muted: rgba(236, 235, 230, 0.64); --faint: rgba(236, 235, 230, 0.40);
+      --line: rgba(236, 235, 230, 0.08); --line-strong: rgba(236, 235, 230, 0.18);
+      --sage: #73A88C; --beet: #C96B7E;
+      color-scheme: dark;
     }
   }
 
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0; min-height: 100dvh; color: var(--ink); font: 400 16px/1.55 var(--sans);
-    background: var(--bg-b) linear-gradient(135deg, var(--bg-a) 0%, var(--bg-b) 55%, var(--bg-c) 100%) fixed;
-    -webkit-font-smoothing: antialiased;
+    margin: 0; min-height: 100dvh; color: var(--ink); background-color: var(--bg);
+    font: 400 15.5px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
+    transition: background-color 1.2s ease;
   }
-  body::before {
-    content: ""; position: fixed; inset: -20vmax auto auto -20vmax; width: 60vmax; height: 60vmax;
-    background: radial-gradient(circle, var(--glow), transparent 65%); pointer-events: none; z-index: -1;
-    animation: breathe 14s ease-in-out infinite;
+  /* The circadian wash, then a faint paper grain over it. */
+  .wash {
+    position: fixed; inset: 0; z-index: -2; pointer-events: none;
+    background: radial-gradient(ellipse 85% 45% at 50% 0%, var(--glow) 0%, var(--bg) 75%);
+    transition: background-color 1.2s ease;
   }
-  @keyframes breathe { 50% { transform: translate(4vmax, 3vmax) scale(1.08); } }
-  ::selection { background: var(--accent-soft); }
+  .grain {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.025;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::selection { background: color-mix(in srgb, var(--sage) 22%, transparent); }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-  a, .link { color: var(--accent); text-decoration: none; cursor: pointer; }
-  .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button:focus-visible, a:focus-visible { outline: 1px solid var(--sage); outline-offset: 3px; }
   [hidden] { display: none !important; }
 
+  .mono { font: 400 11px/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+  .quiet-action { color: var(--faint); transition: color .2s; }
+  .quiet-action:hover { color: var(--ink); }
+
+  /* ── column ───────────────────────────────────────────────────────── */
   .wrap {
-    max-width: 620px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column;
-    padding: calc(22px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));
+    max-width: 580px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column;
+    padding: calc(28px + env(safe-area-inset-top)) 24px calc(40px + env(safe-area-inset-bottom));
   }
-  .top { display: flex; align-items: center; justify-content: space-between; }
-  .mark { font: italic 26px/1 var(--serif); letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
-  .mark i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
-  .whisper { font-size: 12px; color: var(--faint); letter-spacing: 0.02em; }
+  header { display: flex; align-items: baseline; justify-content: space-between; }
+  .wordmark { font: 400 26px/1 var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+  header .mono { color: var(--faint); }
+  main { flex: 1; padding-top: 12vh; }
+  .view { animation: settle .5s ease both; }
+  @keyframes settle { from { opacity: 0; } }
 
-  main { flex: 1; }
-  .view { animation: rise 0.45s cubic-bezier(.2, .8, .2, 1) both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  /* ── the one thought ─────────────────────────────────────────────── */
+  .nudge { margin: 0 0 40px; }
+  .nudge p { margin: 0; font: italic 400 25px/1.3 var(--serif); letter-spacing: -0.005em; text-wrap: balance; }
+  .nudge.due p { color: var(--beet); }
+  .nudge .name { font: inherit; color: inherit; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); }
+  .nudge .sub { margin-top: 8px; font: 400 15px/1.5 var(--sans); color: var(--muted); font-style: normal; }
+  .nudge .acts { margin-top: 12px; display: flex; gap: 18px; }
+  .nudge .acts button { font: italic 400 16px var(--serif); }
+  .empty { margin: 0 0 40px; font: italic 400 25px/1.3 var(--serif); color: var(--muted); text-wrap: balance; }
 
-  /* The one thing worth your attention */
-  .nudge { margin: 9vh 0 0; }
-  .nudge .line { font: 400 clamp(30px, 6.4vw, 44px)/1.12 var(--serif); letter-spacing: -0.015em; margin: 0; text-wrap: balance; }
-  .nudge .sub { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
-  .nudge .acts { display: flex; gap: 8px; margin-top: 18px; }
-  .pill {
-    font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
-    color: var(--muted); transition: all .2s;
-  }
-  .pill:hover { color: var(--ink); border-color: var(--faint); }
-  .pill.primary { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
-  .quiet { margin: 9vh 0 0; font: 400 clamp(30px, 6.4vw, 44px)/1.12 var(--serif); color: var(--muted); letter-spacing: -0.015em; text-wrap: balance; }
-  .quiet em { color: var(--ink); font-style: italic; }
-
-  /* The field */
-  .field { position: relative; margin-top: 44px; }
+  /* ── the one field ───────────────────────────────────────────────── */
+  .field { border-bottom: 1px solid var(--line-strong); transition: border-color .4s; }
+  .field:focus-within { border-color: var(--sage); }
   .field textarea {
-    width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; color: var(--ink);
-    font: 400 24px/1.35 var(--serif); padding: 6px 48px 14px 0; min-height: 52px; caret-color: var(--accent);
+    display: block; width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent;
+    color: var(--ink); font: 400 21px/1.45 var(--serif); padding: 4px 0 12px; min-height: 46px; caret-color: var(--sage);
   }
   .field textarea::placeholder { color: var(--faint); font-style: italic; }
-  .field::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line);
-  }
-  .field::before {
-    content: ""; position: absolute; left: 0; bottom: 0; height: 1px; width: 0; z-index: 1;
-    background: linear-gradient(90deg, var(--accent), transparent); transition: width .6s cubic-bezier(.2, .8, .2, 1);
-  }
-  .field:focus-within::before { width: 100%; }
-  .send {
-    position: absolute; right: 0; bottom: 12px; width: 36px; height: 36px; border-radius: 50%;
-    display: grid; place-items: center; background: var(--accent); color: #fff;
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent);
-    opacity: 0; transform: scale(.6); pointer-events: none; transition: all .25s cubic-bezier(.2, .8, .2, 1);
-  }
-  .send.on { opacity: 1; transform: none; pointer-events: auto; }
-  .send svg { width: 17px; height: 17px; }
-  .busy .send { animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { transform: scale(.88); opacity: .7; } }
+  .mode { display: flex; justify-content: space-between; align-items: center; min-height: 30px; padding-top: 8px; color: var(--faint); }
+  .mode .ask { color: var(--sage); }
+  .mode button { color: var(--faint); }
+  .mode button:hover { color: var(--ink); }
+  .busy .mode button { animation: breathe 1s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .3; } }
 
-  .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; min-height: 0; }
-  .chip {
-    font-size: 13px; padding: 5px 12px 5px 9px; border-radius: 999px; background: var(--glass);
-    border: 1px solid var(--glass-line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-    color: var(--ink); animation: rise .25s both;
-  }
-  .chip span { color: var(--muted); }
+  .suggest { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .suggest:empty { display: none; }
+  .suggest button { font: 400 17px var(--serif); }
+  .suggest span { font: 400 13px var(--sans); color: var(--faint); margin-left: 6px; }
 
-  .reply { margin: 18px 0 0; font: italic 20px/1.4 var(--serif); color: var(--accent); min-height: 0; text-wrap: pretty; }
-  .reply.ask { font-size: 24px; font-style: normal; color: var(--ink); }
-  .reply:empty { margin: 0; }
-  .reply.show { animation: rise .5s both; }
+  .reply { margin: 14px 0 0; font: italic 400 18px/1.45 var(--serif); color: var(--muted); text-wrap: pretty; }
+  .reply:empty { display: none; }
+  .reply.answer { font-size: 21px; font-style: normal; color: var(--ink); }
+  .reply button { font: inherit; color: var(--faint); margin-left: 6px; }
+  .reply button:hover { color: var(--ink); }
 
-  /* Lately */
-  .lately { margin-top: 56px; }
-  .label { font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 30px 0 6px; }
-  .lately ol { list-style: none; margin: 0; padding: 0; }
-  .lately li {
-    display: flex; gap: 14px; justify-content: space-between; align-items: baseline; padding: 11px 0;
-    border-bottom: 1px solid var(--line); font-size: 15.5px;
-  }
-  .lately li:last-child { border-bottom: 0; }
-  .lately li.fresh { animation: fresh 2.4s ease-out; }
-  @keyframes fresh { from { background: var(--accent-soft); } }
-  .lately .meta { font-size: 12px; color: var(--faint); white-space: nowrap; text-align: right; }
+  /* ── the stream ─────────────────────────────────────────────────── */
+  .stream { margin-top: 72px; }
+  .day { color: var(--faint); margin: 36px 0 4px; }
+  .stream ol, .list { list-style: none; margin: 0; padding: 0; }
+  .stream li { padding: 14px 0; border-top: 1px solid var(--line); }
+  .stream li:first-child { border-top: 0; }
+  .stream li.fresh { animation: fresh 2.4s ease-out; }
+  @keyframes fresh { from { background: color-mix(in srgb, var(--sage) 9%, transparent); } }
+  .stream .body { margin: 0; }
+  .meta { display: flex; gap: 12px; align-items: baseline; margin-top: 4px; color: var(--faint); }
+  .stamp { color: var(--sage); }
+  button.stamp:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .name { font: 400 1.09em/1 var(--serif); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong);
+          text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .name:hover { text-decoration-color: var(--ink); }
 
-  /* A person */
-  .back { font-size: 13px; color: var(--muted); margin-top: 6vh; display: inline-flex; gap: 6px; }
+  /* ── person & place pages ────────────────────────────────────────── */
+  .back { color: var(--faint); }
   .back:hover { color: var(--ink); }
-  .who { margin-top: 26px; }
-  .who .plant { font-size: 44px; line-height: 1; }
-  .who h1 { font: 400 clamp(44px, 9vw, 60px)/1 var(--serif); letter-spacing: -0.02em; margin: 14px 0 6px; }
-  .who .rel { color: var(--muted); font-size: 16px; }
-  .who .growth { margin-top: 14px; font-size: 13px; color: var(--faint); }
-  .card {
-    margin-top: 22px; padding: 16px 18px; border-radius: 18px; background: var(--glass);
-    border: 1px solid var(--glass-line); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  }
-  .card .label { margin: 0 0 8px; }
-  .card ul { margin: 0; padding: 0; list-style: none; }
-  .card li { padding: 4px 0; font-size: 15.5px; display: flex; gap: 10px; align-items: baseline; }
-  .card li::before { content: "·"; color: var(--accent); }
-  .card li.todo::before { content: none; }
-  .tick {
-    width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; transform: translateY(2px);
-    transition: all .2s;
-  }
-  .tick:hover { border-color: var(--accent); background: var(--accent-soft); }
-  .timeline li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
-  .timeline li:last-child { border-bottom: 0; }
-  .timeline time { color: var(--faint); font-size: 12.5px; padding-top: 2px; }
-  .timeline small { color: var(--faint); }
-  .forget { margin-top: 40px; font-size: 13px; color: var(--faint); }
-  .forget:hover { color: var(--accent); }
-  .forget.arm { color: var(--accent); }
+  .title { margin-top: 28px; }
+  .title h1 { margin: 0; font: 400 clamp(44px, 9vw, 58px)/1.02 var(--serif); letter-spacing: -0.02em; }
+  .title .rel { margin-top: 6px; color: var(--muted); }
+  .title .mono { margin-top: 14px; color: var(--faint); }
+  section.part { margin-top: 40px; }
+  section.part > .mono { color: var(--faint); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .list li { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .list li > span:first-child { min-width: 0; }
+  .list .right { color: var(--faint); white-space: nowrap; }
+  .timeline li { display: grid; grid-template-columns: 76px 1fr; gap: 14px; }
+  .timeline time { color: var(--faint); padding-top: 3px; }
+  .timeline .meta { margin-top: 2px; }
+  .person-row .name { font-size: 20px; }
+  .person-row .ties { display: block; margin-top: 3px; color: var(--faint); }
+  .person-row .ties .stamp { color: var(--sage); }
+  .page-field { margin-top: 40px; }
+  .forget { margin-top: 56px; display: inline-block; }
+  .forget.armed { color: var(--beet); }
 
-  footer { margin-top: 64px; font-size: 12px; color: var(--faint); line-height: 1.7; }
+  footer { margin-top: 96px; display: flex; flex-direction: column; gap: 10px; color: var(--faint); font-size: 12.5px; line-height: 1.6; }
+  footer .links { display: flex; gap: 20px; flex-wrap: wrap; }
   footer b { font-weight: 500; color: var(--muted); }
 
-  /* Gate */
-  .gate { display: grid; place-items: center; min-height: 100dvh; padding: 24px; }
-  .gate form { width: min(360px, 100%); text-align: center; }
-  .gate .mark { justify-content: center; font-size: 42px; }
-  .gate p { color: var(--muted); font-size: 14px; margin: 14px 0 28px; }
+  /* ── gate ───────────────────────────────────────────────────────── */
+  .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+  .gate form { width: min(340px, 100%); }
+  .gate .wordmark { font-size: 40px; }
+  .gate p { color: var(--muted); margin: 14px 0 32px; font: italic 400 18px var(--serif); }
   .gate input {
-    width: 100%; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--glass-line); outline: 0;
-    background: var(--glass); color: var(--ink); font: 15px var(--sans); text-align: center;
+    width: 100%; border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; outline: 0;
+    color: var(--ink); font: 400 15px var(--mono); padding: 8px 0;
   }
-  .gate input:focus { border-color: var(--accent); }
-  .gate .err { color: var(--accent); min-height: 20px; margin-top: 10px; font-size: 13px; }
+  .gate input:focus { border-color: var(--sage); }
+  .gate .mono { color: var(--beet); min-height: 18px; margin-top: 10px; }
 
   @media (max-width: 480px) {
-    .field textarea { font-size: 22px; }
-    .timeline li { grid-template-columns: 72px 1fr; }
-    .lately li { flex-direction: column; gap: 2px; }
-    .lately .meta { text-align: left; white-space: normal; }
+    main { padding-top: 7vh; }
+    .field textarea { font-size: 20px; }
+    .timeline li { grid-template-columns: 1fr; gap: 2px; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
+<div class="wash" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
 <div class="wrap" id="app" hidden>
-  <header class="top">
-    <div class="mark"><i></i>beet</div>
-    <span class="whisper" id="hint"></span>
+  <header>
+    <span class="wordmark">beet</span>
+    <span class="mono" id="phase"></span>
   </header>
   <main id="main"></main>
   <footer id="foot"></footer>
@@ -198,10 +189,10 @@
 
 <div class="gate" id="gate" hidden>
   <form id="gate-form">
-    <div class="mark"><i></i>beet</div>
+    <div class="wordmark">beet</div>
     <p>Enter your key to open your garden.</p>
-    <input id="gate-key" type="password" autocomplete="current-password" placeholder="Your key" aria-label="Your key">
-    <div class="err" id="gate-err"></div>
+    <input id="gate-key" type="password" autocomplete="current-password" placeholder="key" aria-label="Your key">
+    <div class="mono" id="gate-err"></div>
   </form>
 </div>
 
@@ -209,28 +200,50 @@
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const main = $("#main");
-  let state = null;
+  const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+  let state = null;          // /api/state
+  let view = { kind: "home" };
   let freshId = null;
-  let lastReply = null;
+  let lastReply = null;      // { text, kind } shown once after a render
 
-  // ── tiny helpers ────────────────────────────────────────────────────
+  // ── circadian wash ──────────────────────────────────────────────────
+  const PHASES = {
+    morning: { light: ["#EFF4E6", "#FAF8F4"], dark: ["#18241C", "#101210"] },
+    day:     { light: ["#E7F0E9", "#FAF8F5"], dark: ["#14211D", "#101111"] },
+    dusk:    { light: ["#F4EBE3", "#FAF7F4"], dark: ["#231916", "#111010"] },
+    night:   { light: ["#E5ECEB", "#F6F7F6"], dark: ["#121C19", "#0E0F0E"] },
+  };
+  const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  const phaseOf = (h) => (h >= 5 && h <= 10 ? "morning" : h >= 11 && h <= 16 ? "day" : h >= 17 && h <= 20 ? "dusk" : "night");
+  function applyPhase() {
+    const phase = phaseOf(new Date().getHours());
+    const [glow, bg] = PHASES[phase][darkQuery.matches ? "dark" : "light"];
+    document.documentElement.style.setProperty("--glow", glow);
+    document.documentElement.style.setProperty("--bg", bg);
+    $("#theme-color").content = bg;
+    $("#phase").textContent = phase + (matchMedia("(hover: hover)").matches ? "  ·  /" : "");
+  }
+  applyPhase();
+  setInterval(applyPhase, 15 * 60 * 1000);
+  darkQuery.addEventListener("change", applyPhase);
+
+  // ── helpers ─────────────────────────────────────────────────────────
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const plain = (s) => String(s ?? "").replace(/\p{Extended_Pictographic}️?\s?/gu, "").trim(); // the web has no need for SMS emoji
   const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const dayLabel = (iso) => {
     const d = new Date(iso), diff = Math.round((day(new Date()) - day(d)) / 864e5);
-    if (diff === 0) return "Today";
-    if (diff === 1) return "Yesterday";
+    if (diff === 0) return "today";
+    if (diff === 1) return "yesterday";
     if (diff < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
     return d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
   };
-  const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(" ", "");
+  const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-
+  const km = (d) => (d == null ? "" : d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km`);
   const placeholder = () => {
     const h = new Date().getHours();
-    if (h < 11) return "Who's on your mind this morning?";
-    if (h < 17) return "Who did you cross paths with?";
-    return "Who did you see today?";
+    return h < 11 ? "Who's on your mind this morning?" : h < 17 ? "Who did you cross paths with?" : "Who did you see today?";
   };
 
   async function api(path, opts = {}) {
@@ -240,220 +253,311 @@
     return res.json();
   }
 
-  // Turn the names inside a sentence into gentle links.
+  function go(next, push = true) {
+    view = next;
+    const hash = next.kind === "person" ? `#p${next.id}` : next.kind === "place" ? `#pl${next.id}` : next.kind === "around" ? "#around" : "";
+    if (push && location.hash !== hash) history.pushState({}, "", hash || location.pathname);
+    render();
+  }
+
+  // Names inside a sentence become quiet links to that person.
   function linkify(text, people) {
     let out = String(text), marks = [];
     [...people].sort((a, b) => b.name.length - a.name.length).forEach((p) => {
       const re = new RegExp(`\\b${p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
-      if (re.test(out)) { out = out.replace(re, (m) => `\u0000${marks.push([p.id, m]) - 1}\u0000`); }
+      if (re.test(out)) out = out.replace(re, (m) => `\u0000${marks.push([p.id, m]) - 1}\u0000`);
     });
-    out = esc(out).replace(/\u0000(\d+)\u0000/g, (_, i) => `<a class="link" data-person="${marks[i][0]}">${esc(marks[i][1])}</a>`);
+    out = esc(out).replace(/\u0000(\d+)\u0000/g, (_, i) => `<button class="name" data-person="${marks[i][0]}">${esc(marks[i][1])}</button>`);
     const missing = people.filter((p) => !marks.some(([id]) => id === p.id));
-    if (missing.length) out += ` <span style="color:var(--faint)">· ${missing.map((p) => `<a class="link" data-person="${p.id}">${esc(p.name)}</a>`).join(", ")}</span>`;
+    if (missing.length) out += ` <span style="color:var(--faint)">with</span> ${missing.map((p) => `<button class="name" data-person="${p.id}">${esc(p.name)}</button>`).join(", ")}`;
     return out;
   }
 
-  // ── home: one nudge, one field, the recent past ─────────────────────
-  function renderHome() {
-    const people = state.people, moments = state.moments, n = state.nudge;
-    const byId = Object.fromEntries(people.map((p) => [p.id, p]));
+  const stamp = (m) => {
+    if (!m.place) return "";
+    return m.place_id
+      ? `<button class="stamp mono" data-place="${m.place_id}">${esc(m.place)}</button>`
+      : `<span class="stamp mono">${esc(m.place)}</span>`;
+  };
 
-    let top;
-    if (n) {
-      const line = n.person_id && byId[n.person_id] ? linkify(n.line, [byId[n.person_id]]) : esc(n.line);
-      top = `<section class="nudge">
-        <p class="line">${line}</p>
-        ${n.sub ? `<p class="sub">${esc(n.sub)}</p>` : ""}
-        <div class="acts">
-          <button class="pill primary" data-nudge="done">${esc(n.done_label)}</button>
-          <button class="pill" data-nudge="later">Later</button>
-        </div></section>`;
-    } else if (!moments.length) {
-      top = `<p class="quiet">Your garden is quiet. <em>Tell Beet about someone you saw today.</em></p>`;
-    } else {
-      top = `<p class="quiet">Nothing needs you right now. <em>Go be with your people.</em></p>`;
-    }
+  // "Met at · 3×", "Often at · Mon & Wed mornings"
+  const VERB = { MET_AT: "met at", LIVES_IN: "lives in", FREQUENTS: "often at", WORKED_AT: "works at" };
+  const DAYS = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+  function routineText(raw) {
+    if (!raw) return "";
+    const r = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return [(r.days || []).map((d) => DAYS[d]).join(" & "), r.time_of_day ? r.time_of_day + "s" : ""].filter(Boolean).join(" ");
+  }
 
-    let lately = "";
-    if (moments.length) {
-      const groups = [];
-      moments.forEach((m) => {
-        const label = dayLabel(m.occurred_at);
-        if (!groups.length || groups.at(-1).label !== label) groups.push({ label, items: [] });
-        groups.at(-1).items.push(m);
-      });
-      lately = `<section class="lately">${groups.map((g) => `
-        <div class="label">${esc(g.label)}</div>
-        <ol>${g.items.map((m) => `
-          <li class="${m.id === freshId ? "fresh" : ""}">
-            <span>${linkify(m.summary, m.people)}</span>
-            <span class="meta">${m.place && !m.summary.toLowerCase().includes(m.place.toLowerCase()) ? esc(m.place) + " · " : ""}${clock(m.occurred_at)}</span>
-          </li>`).join("")}</ol>`).join("")}</section>`;
-    }
+  // ── the field (shared by home and a person's page) ──────────────────
+  const fieldHtml = (ph) => `
+    <form class="field-wrap" id="field" autocomplete="off">
+      <div class="field"><textarea id="say" rows="1" placeholder="${esc(ph)}" enterkeyhint="send" aria-label="Tell Beet"></textarea></div>
+      <div class="mode mono"><span id="mode"></span><button type="submit" id="send" hidden>↵ <span id="send-label">remember</span></button></div>
+    </form>`;
 
-    main.innerHTML = `<div class="view">${top}
-      <form class="field" id="field" autocomplete="off">
-        <textarea id="say" rows="1" placeholder="${esc(placeholder())}" enterkeyhint="send" aria-label="Tell Beet about someone"></textarea>
-        <button class="send" id="send" type="submit" aria-label="Remember"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-      </form>
-      <div class="suggest" id="suggest"></div>
-      <p class="reply ${lastReply?.kind === "ask" ? "ask" : ""} ${lastReply ? "show" : ""}" id="reply">${lastReply ? esc(lastReply.text) : ""}</p>
-      ${lately}
-    </div>`;
-    wireField();
-    lastReply = null;
+  function modeOf(text, prefix) {
+    const t = text.trim();
+    if (!t) return null;
+    if (!prefix && state.people.find((p) => p.name.toLowerCase() === t.toLowerCase())) return { label: "open", cls: "" };
+    if (/\?\s*$/.test(t) || /^(who|what|when|where|did|how|remind me|tell me)\b/i.test(t)) return { label: "ask", cls: "ask" };
+    return { label: "remember", cls: "" };
   }
 
   function wireField(prefix = "") {
-    const form = $("#field"), say = $("#say"), send = $("#send"), suggest = $("#suggest");
-    const grow = () => { say.style.height = "auto"; say.style.height = say.scrollHeight + "px"; send.classList.toggle("on", !!say.value.trim()); };
-    say.addEventListener("input", () => {
-      grow();
+    const form = $("#field"), say = $("#say"), send = $("#send"), mode = $("#mode"), suggest = $("#suggest");
+    const update = () => {
+      say.style.height = "auto"; say.style.height = say.scrollHeight + "px";
+      const m = modeOf(say.value, prefix);
+      send.hidden = !m;
+      $("#send-label").textContent = m ? m.label : "";
+      mode.innerHTML = m ? `<span class="${m.cls}">${m.label === "ask" ? "asking beet" : m.label === "open" ? "opening" : prefix ? `a moment with ${esc(prefix.slice(5, -2))}` : "a new moment"}</span>` : "";
       if (!suggest) return;
       const word = say.value.trim().split(/\s+/).pop().toLowerCase();
       const hits = word.length >= 2 ? state.people.filter((p) => p.name.toLowerCase().startsWith(word)).slice(0, 3) : [];
-      suggest.innerHTML = hits.map((p) => `<button type="button" class="chip" data-person="${p.id}">${p.emoji} ${esc(p.name)} <span>${esc(p.relation || p.last_seen_ago)}</span></button>`).join("");
-    });
+      suggest.innerHTML = hits.map((p) => `<button type="button" data-person="${p.id}">${esc(p.name)}<span>${esc(p.relation || p.last_seen_ago)}</span></button>`).join("");
+    };
+    say.addEventListener("input", update);
     say.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
-      if (e.key === "Escape") { say.value = ""; grow(); say.blur(); }
+      if (e.key === "Escape") { e.stopPropagation(); say.value = ""; update(); say.blur(); }
     });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = say.value.trim();
       if (!text || form.classList.contains("busy")) return;
-      // A bare name opens that person instead of logging a moment.
       const match = !prefix && state.people.find((p) => p.name.toLowerCase() === text.toLowerCase());
-      if (match) return openPerson(match.id);
+      if (match) return go({ kind: "person", id: match.id });
       form.classList.add("busy");
       try {
         const res = await api("/api/log", { method: "POST", body: JSON.stringify({ text: prefix + text }) });
         state = res.state;
-        freshId = res.kind === "log" ? state.moments[0]?.id : null;
+        freshId = res.kind === "log" ? Math.max(0, ...state.moments.map((m) => m.id)) : null;
         lastReply = { text: res.reply, kind: res.kind };
-        if (prefix) { const id = currentPerson; lastReply = null; await openPerson(id, true); flash(res.reply); }
-        else { renderHome(); $("#say").focus(); }
+        render();
+        $("#say")?.focus();
       } catch (err) {
-        if (err.message !== "auth") { form.classList.remove("busy"); flash("Couldn't reach Beet. Your words are still here."); }
+        form.classList.remove("busy");
+        if (err.message !== "auth") say2("Couldn't reach Beet. Your words are still here.");
       }
     });
   }
 
-  function flash(text) {
+  function say2(text, opts = {}) {
     const r = $("#reply");
     if (!r) return;
-    r.textContent = text; r.classList.remove("show"); void r.offsetWidth; r.classList.add("show");
+    r.className = "reply" + (opts.answer ? " answer" : "");
+    r.innerHTML = esc(plain(text)) + (opts.undo ? ` <button data-undo="1">undo</button>` : "");
+  }
+
+  // ── home ────────────────────────────────────────────────────────────
+  function renderHome() {
+    const n = state.nudge, byId = Object.fromEntries(state.people.map((p) => [p.id, p]));
+    let top = "";
+    if (n) {
+      const due = n.key.startsWith("follow:");
+      const line = n.person_id && byId[n.person_id] ? linkify(n.line, [byId[n.person_id]]) : esc(n.line);
+      top = `<section class="nudge${due ? " due" : ""}"><p>${line}</p>${n.sub ? `<div class="sub">${esc(n.sub)}</div>` : ""}
+        <div class="acts"><button class="quiet-action" data-nudge="done">done</button><button class="quiet-action" data-nudge="later">later</button></div></section>`;
+    } else if (!state.moments.length) {
+      top = `<p class="empty">Your garden is quiet. Tell Beet about someone you saw today.</p>`;
+    }
+
+    const groups = [];
+    state.moments.forEach((m) => {
+      const label = dayLabel(m.occurred_at);
+      if (!groups.length || groups.at(-1).label !== label) groups.push({ label, items: [] });
+      groups.at(-1).items.push(m);
+    });
+    const stream = groups.length ? `<section class="stream">${groups.map((g) => `
+      <div class="day mono">${esc(g.label)}</div>
+      <ol>${g.items.map((m) => `<li class="${m.id === freshId ? "fresh" : ""}">
+        <p class="body">${linkify(m.summary, m.people)}</p>
+        <div class="meta">${stamp(m)}<time class="mono">${clock(m.occurred_at)}</time></div></li>`).join("")}</ol>`).join("")}
+      </section>` : "";
+
+    main.innerHTML = `<div class="view">${top}${fieldHtml(placeholder())}<div class="suggest" id="suggest"></div><p class="reply" id="reply"></p>${stream}</div>`;
+    wireField();
   }
 
   // ── a person ────────────────────────────────────────────────────────
-  let currentPerson = null;
-  async function openPerson(id, replace = false) {
+  async function renderPerson(id) {
     const p = await api(`/api/people/${id}`);
-    currentPerson = id;
-    if (!replace && location.hash !== `#p${id}`) history.pushState({ person: id }, "", `#p${id}`);
-    const growth = [`${p.stage}`, `${p.moments} moment${p.moments === 1 ? "" : "s"}`];
-    if (p.rhythm_days) growth.push(`usually every ${p.rhythm_days} days`);
+    const growth = [p.stage, `${p.moments} moment${p.moments === 1 ? "" : "s"}`];
+    if (p.rhythm_days) growth.push(`every ${p.rhythm_days} days`);
     growth.push(`last ${p.last_seen_ago}`);
 
+    const places = p.places.map((pl) => {
+      const extra = pl.relation_type === "MET_AT" ? (pl.times > 1 ? `${pl.times}×` : "") : routineText(pl.routine_window);
+      return `<li><span>${VERB[pl.relation_type]} <button class="stamp mono" data-place="${pl.place_id}">${esc(pl.name)}</button></span><span class="right mono">${esc(extra)}</span></li>`;
+    }).join("");
+
     main.innerHTML = `<div class="view">
-      <button class="back" id="back">← Garden</button>
-      <section class="who">
-        <div class="plant">${p.emoji}</div>
-        <h1>${esc(p.name)}</h1>
-        ${p.relation ? `<div class="rel">${esc(p.relation)}</div>` : ""}
-        <div class="growth">${growth.map(esc).join(" · ")}</div>
-      </section>
-      ${p.follow_ups.length ? `<div class="card"><div class="label">Next time</div><ul>${p.follow_ups.map((f) => `
-        <li class="todo"><button class="tick" data-follow="${f.id}" aria-label="Mark done"></button><span>${esc(f.text)}${f.due ? ` <span style="color:var(--faint)">· ${shortDate(f.due + "T12:00")}</span>` : ""}</span></li>`).join("")}</ul></div>` : ""}
-      ${p.facts.length ? `<div class="card"><div class="label">What you know</div><ul>${p.facts.map((f) => `<li>${esc(f.text)}</li>`).join("")}</ul></div>` : ""}
-      <form class="field" id="field" autocomplete="off">
-        <textarea id="say" rows="1" placeholder="Add a moment with ${esc(p.name)}…" enterkeyhint="send"></textarea>
-        <button class="send" id="send" type="submit" aria-label="Remember"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-      </form>
+      <button class="back mono" data-home="1">← garden</button>
+      <div class="title"><h1>${esc(p.name)}</h1>${p.relation ? `<div class="rel">${esc(p.relation)}</div>` : ""}<div class="mono">${growth.map(esc).join("  ·  ")}</div></div>
+      ${p.follow_ups.length ? `<section class="part"><div class="mono">next time</div><ul class="list">${p.follow_ups.map((f) => `
+        <li><span>${esc(f.text)}${f.due ? ` <span class="mono" style="color:var(--beet)">${shortDate(f.due + "T12:00")}</span>` : ""}</span><button class="quiet-action" data-follow="${f.id}">done</button></li>`).join("")}</ul></section>` : ""}
+      ${p.facts.length ? `<section class="part"><div class="mono">what you know</div><ul class="list">${p.facts.map((f) => `<li><span>${esc(f.text)}</span></li>`).join("")}</ul></section>` : ""}
+      ${places ? `<section class="part"><div class="mono">places</div><ul class="list">${places}</ul></section>` : ""}
+      <div class="page-field">${fieldHtml(`Add a moment with ${p.name}…`)}</div>
       <p class="reply" id="reply"></p>
-      <div class="label">Moments</div>
-      <ol class="timeline" style="list-style:none;margin:0;padding:0">${p.timeline.map((m) => `
-        <li><time>${shortDate(m.occurred_at)}</time><span>${linkify(m.summary, m.people.filter((x) => x.id !== p.id))}${m.place && !m.summary.toLowerCase().includes(m.place.toLowerCase()) ? ` <small>· ${esc(m.place)}</small>` : ""}</span></li>`).join("")}</ol>
-      <button class="forget" id="forget">Forget ${esc(p.name)}</button>
+      <section class="part"><div class="mono">moments</div><ol class="list timeline">${p.timeline.map((m) => `
+        <li><time class="mono">${shortDate(m.occurred_at)}</time><div>${linkify(m.summary, m.people.filter((x) => x.id !== p.id))}
+          ${m.place ? `<div class="meta">${stamp(m)}</div>` : ""}</div></li>`).join("")}</ol></section>
+      <button class="forget quiet-action" id="forget">forget ${esc(p.name)}</button>
     </div>`;
     wireField(`With ${p.name}: `);
-    $("#back").onclick = () => history.length > 1 && location.hash ? history.back() : goHome();
     const forget = $("#forget");
     forget.onclick = async () => {
-      if (!forget.classList.contains("arm")) {
-        forget.classList.add("arm");
-        forget.textContent = `Tap again to erase everything only about ${p.name}`;
-        setTimeout(() => { forget.classList.remove("arm"); forget.textContent = `Forget ${p.name}`; }, 4000);
+      if (!forget.classList.contains("armed")) {
+        forget.classList.add("armed");
+        forget.textContent = `tap again to erase everything only about ${p.name}`;
+        setTimeout(() => { forget.classList.remove("armed"); forget.textContent = `forget ${p.name}`; }, 4000);
         return;
       }
       state = await api(`/api/people/${id}`, { method: "DELETE" });
-      goHome(true);
+      go({ kind: "home" }, false);
+      history.replaceState({}, "", location.pathname);
     };
-    window.scrollTo({ top: 0 });
   }
 
-  function goHome(replace) {
-    currentPerson = null;
-    if (location.hash) history[replace ? "replaceState" : "pushState"]({}, "", location.pathname);
-    renderHome();
+  // ── a place, or wherever you are right now ──────────────────────────
+  function peopleList(people, hereId = null) {
+    if (!people.length) return `<p class="empty" style="font-size:19px">No one in your garden is tied to this area yet.</p>`;
+    const tie = (t) => {
+      const verbs = t.relations.map((r) => VERB[r]).join(", ");
+      const where = t.id === hereId ? "" : ` <button class="stamp mono" data-place="${t.id}">${esc(t.name)}</button>`;
+      return verbs + where + (t.routine ? " · " + esc(routineText(t.routine)) : "");
+    };
+    return `<ul class="list">${people.map((p) => `<li class="person-row"><span>
+        <button class="name" data-person="${p.id}">${esc(p.name)}</button>
+        <span class="ties mono">${p.places.map(tie).join("  ·  ")}</span>
+      </span><span class="right mono">${p.days_since < 1 ? "today" : Math.round(p.days_since) + "d ago"}${p.nearest_km ? "<br>" + km(p.nearest_km) : ""}</span></li>`).join("")}</ul>`;
   }
 
-  // ── everything else ─────────────────────────────────────────────────
-  document.addEventListener("click", async (e) => {
-    const person = e.target.closest("[data-person]");
-    if (person) { e.preventDefault(); return openPerson(+person.dataset.person); }
-    const nudge = e.target.closest("[data-nudge]");
-    if (nudge && state.nudge) {
-      state = await api(`/api/nudge/${encodeURIComponent(state.nudge.key)}/${nudge.dataset.nudge}`, { method: "POST" });
-      return renderHome();
+  async function renderPlace(id) {
+    const res = await api(`/api/proximity?place_id=${id}`);
+    const place = res.places.find((x) => x.id === id) || res.places[0];
+    const here = state.moments.filter((m) => m.place_id === id);
+    main.innerHTML = `<div class="view">
+      <button class="back mono" data-home="1">← garden</button>
+      <div class="title"><h1>${esc(place?.name || "A place")}</h1>
+        ${place?.formatted_address ? `<div class="rel">${esc(place.formatted_address)}</div>` : ""}
+        <div class="mono">${esc(place?.category || "")}${place?.latitude != null ? `  ·  ${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}` : "  ·  not on the map yet"}</div></div>
+      <section class="part"><div class="mono">people here</div>${peopleList(res.people, id)}</section>
+      ${here.length ? `<section class="part"><div class="mono">moments here</div><ol class="list timeline">${here.map((m) => `
+        <li><time class="mono">${shortDate(m.occurred_at)}</time><div>${linkify(m.summary, m.people)}</div></li>`).join("")}</ol></section>` : ""}
+    </div>`;
+  }
+
+  async function renderAround() {
+    main.innerHTML = `<div class="view"><button class="back mono" data-home="1">← garden</button>
+      <div class="title"><h1>Around here</h1><div class="mono" id="around-status">asking for your location…</div></div><div id="around"></div></div>`;
+    if (!navigator.geolocation) return ($("#around-status").textContent = "this browser can't share a location");
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      const res = await api(`/api/proximity?lat=${coords.latitude.toFixed(5)}&lng=${coords.longitude.toFixed(5)}&radius_km=5`);
+      $("#around-status").textContent = `within 5 km  ·  ${res.places.length} place${res.places.length === 1 ? "" : "s"}`;
+      $("#around").innerHTML = `<section class="part"><div class="mono">people</div>${peopleList(res.people)}</section>`;
+    }, () => ($("#around-status").textContent = "location wasn't shared"), { timeout: 10000, maximumAge: 300000 });
+  }
+
+  // ── render ──────────────────────────────────────────────────────────
+  async function render() {
+    try {
+      if (view.kind === "person") await renderPerson(view.id);
+      else if (view.kind === "place") await renderPlace(view.id);
+      else if (view.kind === "around") await renderAround();
+      else renderHome();
+    } catch (err) {
+      if (err.message === "auth") return;
+      view = { kind: "home" }; renderHome();
     }
-    const tick = e.target.closest("[data-follow]");
-    if (tick) {
-      await api(`/api/follow-ups/${tick.dataset.follow}/done`, { method: "POST" });
-      tick.closest("li").style.opacity = .35;
+    if (lastReply) {
+      say2(lastReply.text, { answer: lastReply.kind === "ask", undo: lastReply.kind === "log" });
+      lastReply = null;
+    }
+    if (view.kind !== "home") window.scrollTo({ top: 0 });
+  }
+
+  // ── undo: one click right after logging, or ⌘Z twice from anywhere ──
+  let undoArmed = null;
+  async function undo() {
+    const res = await api("/api/log", { method: "POST", body: JSON.stringify({ text: "undo" }) });
+    state = res.state; lastReply = { text: res.reply, kind: "undo" }; undoArmed = null;
+    render();
+  }
+  function armUndo() {
+    const last = state.moments.reduce((a, m) => (!a || m.id > a.id ? m : a), null);
+    if (!last) return say2("Nothing to undo.");
+    if (undoArmed) return undo();
+    if (view.kind !== "home") { go({ kind: "home" }); }
+    undoArmed = setTimeout(() => { undoArmed = null; say2(""); }, 4000);
+    say2(`Press ${MAC ? "⌘Z" : "Ctrl+Z"} again to take back “${last.summary}”.`);
+  }
+
+  // ── events ──────────────────────────────────────────────────────────
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-home],[data-undo],[data-around]");
+    if (!t) return;
+    e.preventDefault();
+    if (t.dataset.person) return go({ kind: "person", id: +t.dataset.person });
+    if (t.dataset.place) return go({ kind: "place", id: +t.dataset.place });
+    if (t.dataset.home) return history.length > 1 && location.hash ? history.back() : go({ kind: "home" });
+    if (t.dataset.around) return go({ kind: "around" });
+    if (t.dataset.undo) return undo();
+    if (t.dataset.nudge && state.nudge) {
+      state = await api(`/api/nudge/${encodeURIComponent(state.nudge.key)}/${t.dataset.nudge}`, { method: "POST" });
+      return render();
+    }
+    if (t.dataset.follow) {
+      await api(`/api/follow-ups/${t.dataset.follow}/done`, { method: "POST" });
+      t.closest("li").style.opacity = .35; t.remove();
     }
   });
 
   document.addEventListener("keydown", (e) => {
-    const typing = /TEXTAREA|INPUT/.test(document.activeElement?.tagName);
+    const el = document.activeElement, typing = /TEXTAREA|INPUT/.test(el?.tagName);
     if (e.key === "/" && !typing) { e.preventDefault(); $("#say")?.focus(); }
-    if (e.key === "Escape" && !typing && currentPerson) goHome();
+    if (e.key === "Escape" && !typing && view.kind !== "home") go({ kind: "home" });
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !(typing && el.value)) {
+      e.preventDefault(); armUndo();
+    }
   });
 
   window.addEventListener("popstate", () => {
-    const m = location.hash.match(/^#p(\d+)$/);
-    m ? openPerson(+m[1], true) : (currentPerson = null, renderHome());
+    const h = location.hash;
+    let m;
+    view = (m = h.match(/^#p(\d+)$/)) ? { kind: "person", id: +m[1] }
+         : (m = h.match(/^#pl(\d+)$/)) ? { kind: "place", id: +m[1] }
+         : h === "#around" ? { kind: "around" } : { kind: "home" };
+    render();
   });
 
-  // Coming back to the tab (say, after texting Beet from your phone) shows what's new.
+  // Coming back to the tab (say, after texting Beet) shows what's new, if you're not mid-thought.
   async function refresh() {
-    const typing = $("#say")?.value;
-    if (document.hidden || typing || currentPerson) return;
+    if (document.hidden || view.kind !== "home" || $("#say")?.value || undoArmed) return;
     state = await api("/api/state");
     renderHome();
   }
-  document.addEventListener("visibilitychange", refresh);
+  document.addEventListener("visibilitychange", () => { applyPhase(); refresh(); });
   setInterval(refresh, 60_000);
 
   function renderFoot() {
-    const c = state.channels, bits = [];
-    if (c.sms && c.sms_number) bits.push(`Text <b>${esc(c.sms_number)}</b> to remember someone.`);
+    const c = state.channels;
     const where = c.hosted ? "your own private server, behind your key" : "your own computer";
-    bits.push(`Private to you: everything lives in one file on ${where}.` + (c.ai ? " Claude reads each note to understand it." : ""));
-    $("#foot").innerHTML = bits.join("<br>");
-    $("#hint").textContent = window.matchMedia("(hover: hover)").matches ? "press / to write" : "";
+    $("#foot").innerHTML = `
+      <div class="links mono"><button class="quiet-action" data-around="1">who's around here</button>${c.sms && c.sms_number ? `<span>text ${esc(c.sms_number)}</span>` : ""}</div>
+      <div>Private to you: everything lives in one file on ${where}.${c.ai ? " Claude reads each note to understand it." : ""}</div>`;
   }
 
-  function showGate() {
-    $("#app").hidden = true; $("#gate").hidden = false; $("#gate-key").focus();
-  }
-
+  // ── sign-in & boot ──────────────────────────────────────────────────
+  function showGate() { $("#app").hidden = true; $("#gate").hidden = false; $("#gate-key").focus(); }
   $("#gate-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
       await api("/api/login", { method: "POST", body: JSON.stringify({ token: $("#gate-key").value }) });
       $("#gate").hidden = true; boot();
-    } catch { $("#gate-err").textContent = "That key doesn't match."; }
+    } catch { $("#gate-err").textContent = "that key doesn't match"; }
   });
 
   async function boot() {
@@ -465,8 +569,7 @@
     state = await api("/api/state");
     $("#app").hidden = false;
     renderFoot();
-    const m = location.hash.match(/^#p(\d+)$/);
-    m ? openPerson(+m[1], true) : renderHome();
+    window.dispatchEvent(new PopStateEvent("popstate"));
   }
   boot().catch(() => {});
 })();
