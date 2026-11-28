@@ -157,3 +157,32 @@ def test_a_person_named_just_before_someones_pet_stays_a_person():
     assert [(x.name, x.species) for x in sofia.pets] == [("Mango", "dog")]
     assert [l.person for l in sofia.links] == ["Pranav"] and sofia.cues == ["curly hair"]
     assert p.follow_ups[0].text == "Send her the studio tour link"
+
+
+def test_breeds_and_pet_lists_are_pets():
+    note = ("I'm going to meet Jim, in Carlsbad, to walk dogs with him. his dogs' names are: "
+            "(Kay: regular/party poodle, Juju: toy poodle). they are both 12 years old, and Jim is 66")
+    p = heuristic_parse(note, [])
+    [jim] = p.people
+    assert [(x.name, x.species, x.notes) for x in jim.pets] == [("Kay", "dog", "regular/party poodle"), ("Juju", "dog", "toy poodle")]
+    assert jim.cues == []
+    assert [x.name for x in heuristic_parse("Coffee with Ana, her cats are Luna and Sol", []).people[0].pets] == ["Luna", "Sol"]
+    assert heuristic_parse("Hiked with Raj and Pepper, a golden retriever", []).people[0].pets[0].notes == "golden retriever"
+
+
+def test_a_misread_person_becomes_a_pet(tmp_path):
+    c = TestClient(create_app(settings(tmp_path)), base_url="https://beet.test")
+    c.headers["Authorization"] = f"Bearer {TOKEN}"
+    # how Beet stored Jim's note before it knew poodles: Kay and Juju as people
+    with c.app.state.brain.store.tx() as db:
+        mid = db.execute("INSERT INTO moments (raw, summary, occurred_at, source) VALUES ('walk with Jim, Kay and Juju', 'x', '2026-11-28T16:25:06+00:00', 'web')").lastrowid
+        ids = [c.app.state.brain.store.add_person(db, n, None, "acquaintance", mid) for n in ("Jim", "Kay", "Juju")]
+        db.executemany("INSERT INTO moment_people VALUES (?, ?)", [(mid, i) for i in ids])
+    jim, kay, juju = ids
+    c.app.state.brain.store.add_fact(juju, "toy poodle")
+    assert c.get(f"/api/people/{juju}").json()["companions"][0]["name"] == "Jim"
+    res = c.post(f"/api/people/{juju}/pet", json={"owner_id": jim, "species": "Dog"}).json()
+    assert [p["name"] for p in res["state"]["people"]] == ["Jim", "Kay"]
+    [pet] = res["state"]["pets"]
+    assert (pet["name"], pet["species"], pet["owner"], pet["notes"]) == ("Juju", "dog", "Jim", "toy poodle")
+    assert len(c.get(f"/api/people/{jim}").json()["timeline"]) == 1  # the moment stays

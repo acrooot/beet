@@ -297,7 +297,7 @@ class Brain:
                                   "relation": link.relation_type, "label": link.place,
                                   "routine": link.routine.model_dump() if link.routine else None})
                 for pet in mention.pets:
-                    pet_id = self.store.add_pet(db, pid, pet.name, pet.species, moment_id=moment_id)
+                    pet_id = self.store.add_pet(db, pid, pet.name, pet.species, pet.notes, moment_id=moment_id)
                     pills.append({"type": "pet", "id": pet_id, "person_id": pid, "label": pet.name, "species": pet.species})
                 for kind, texts in (("cue", mention.cues), ("fact", mention.facts)):
                     for text in texts:
@@ -316,7 +316,7 @@ class Brain:
                         pills.append({"type": "link", "id": lid, "person_id": pid, "other_id": other,
                                       "kind": link.kind, "label": link.person})
             for pet in parsed.pets:  # your own
-                pet_id = self.store.add_pet(db, None, pet.name, pet.species, moment_id=moment_id)
+                pet_id = self.store.add_pet(db, None, pet.name, pet.species, pet.notes, moment_id=moment_id)
                 pills.append({"type": "pet", "id": pet_id, "person_id": None, "label": pet.name, "species": pet.species, "yours": True})
             for f in parsed.follow_ups:
                 pid = ids_by_name.get(f.person.lower()) or (person_ids[0] if person_ids else None)

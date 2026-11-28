@@ -84,6 +84,11 @@ class PhotoIn(BaseModel):
     data: str = Field(max_length=3_000_000)  # a data: URL, already downsized in the browser
 
 
+class ToPetIn(BaseModel):
+    owner_id: int | None = None  # None: your own pet
+    species: str | None = Field(None, max_length=40)
+
+
 class GradeIn(BaseModel):
     grade: Literal["blank", "slow", "instant"]
 
@@ -235,12 +240,22 @@ def create_app(
             ],
             "next_review_at": p.get("next_review_at"),
             "pets": store.pets(person_id),
+            "companions": store.companions(person_id)[:6],
             "contact": store.contact_fields(person_id),
             "follow_ups": store.follow_ups(person_id),
             "timeline": store.moments(limit=100, person_id=person_id),
             "places": store.person_places(person_id),
             "rhythm_days": round(usual) if usual else None,
         }
+
+    @app.post("/api/people/{person_id}/pet", dependencies=[Depends(authorized)])
+    def make_pet(person_id: int, body: ToPetIn) -> dict:
+        require_person(person_id)
+        if body.owner_id is not None:
+            require_person(body.owner_id)
+        species = (body.species or "").strip().lower() or None
+        pet = store.person_to_pet(person_id, body.owner_id, species)
+        return {"pet_id": pet, "owner_id": body.owner_id, "state": state()}
 
     @app.delete("/api/people/{person_id}", dependencies=[Depends(authorized)])
     def forget(person_id: int) -> dict:

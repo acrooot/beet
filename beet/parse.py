@@ -64,6 +64,7 @@ class PetMention(BaseModel):
 
     name: str
     species: Optional[str] = None
+    notes: Optional[str] = None  # the breed, or anything else the note says ("toy poodle")
 
 
 class PersonMention(BaseModel):
@@ -354,7 +355,7 @@ def enrich(parsed: Parsed, note: str, now: datetime | None = None) -> Parsed:
     if pet_names:  # a model may read "her puppy, Miso" as a person named Miso
         parsed = parsed.model_copy(update={
             "people": [m for m in parsed.people if m.name.lower() not in pet_names],
-            "pets": parsed.pets or [PetMention(name=n, species=s) for _, n, s, yours in found_pets if yours],
+            "pets": parsed.pets or [PetMention(name=n, species=s, notes=b) for _, n, s, yours, b in found_pets if yours],
         })
     if not parsed.people:
         return parsed
@@ -700,19 +701,58 @@ _PET_AFTER = re.compile(rf"\b(?:(my|his|her|their|the|a|our)\s+)?(?:new\s+|littl
 _PET_BEFORE = re.compile(rf"\b([A-Z][a-z'’]+),\s+(my|his|her|their|our)\s+(?:new\s+|little\s+|rescue\s+)?({_PET_WORD})\b(?!s?,?\s+(?:named\s+|called\s+)?[A-Z])")
 
 
-def pets_in(text: str) -> list[tuple[int, str, str | None, bool]]:
-    """(position, name, species, is_yours) for every pet named in a note."""
-    found = []
+_BREEDS = {  # comma-separated so "toy poodle" and "golden retriever" stay whole
+    "dog": [b.strip() for b in (
+        "toy poodle, standard poodle, party poodle, poodle, labradoodle, goldendoodle, bernedoodle, doodle, "
+        "labrador retriever, labrador, lab, golden retriever, retriever, husky, siberian husky, corgi, pug, beagle, "
+        "terrier, jack russell, german shepherd, australian shepherd, shepherd, french bulldog, bulldog, frenchie, "
+        "chihuahua, dachshund, border collie, collie, spaniel, cocker spaniel, schnauzer, pit bull, pitbull, boxer, "
+        "rottweiler, greyhound, maltese, shih tzu, yorkie, pomeranian, dalmatian, malamute, samoyed, akita, shiba, "
+        "bernese, mastiff, heeler, aussie, cockapoo, cavapoo, mutt").split(",")],
+    "cat": [b.strip() for b in "tabby, siamese, persian, ragdoll, bengal, sphynx, calico, tuxedo, maine coon".split(",")],
+}
+_BREED_WORD = "|".join(sorted({b for bs in _BREEDS.values() for b in bs}, key=len, reverse=True))
+_BREED_SPECIES = {b: species for species, bs in _BREEDS.items() for b in bs}
+# "his dogs' names are: (Kay: party poodle, Juju: toy poodle)", "her cats are Luna and Sol"
+_PET_LIST = re.compile(
+    rf"\b(?:(my|his|her|their|our)\s+)?({_PET_WORD})s?(?:'s|’s|'|’)?\s+(?:names?\s+(?:are|is)|are|named|called)\s*:?\s*\(?([^.;!?)]+)")
+# "Juju: toy poodle", "Kay (standard poodle)", "Biscuit the beagle", "Pepper, a golden retriever"
+_PET_BREED = re.compile(rf"\b([A-Z][a-z'’]+)\s*(?::|\(|,\s*an?|\s+the|\s+is\s+an?)\s*((?:[\w/-]+\s+){{0,2}}?({_BREED_WORD}))\b", re.I)
+
+
+def _species_of(word: str) -> str | None:
+    word = word.lower().rstrip("s")
+    if word in _BREED_SPECIES:
+        return _BREED_SPECIES[word]
+    return None if word == "pet" else _SPECIES.get(word, word)
+
+
+def pets_in(text: str) -> list[tuple[int, str, str | None, bool, str | None]]:
+    """(position, name, species, is_yours, breed) for every pet named in a note."""
+    found: list[tuple[int, str, str | None, bool, str | None]] = []
+    seen: set[str] = set()
+
+    def add(pos: int, name: str, species: str | None, yours: bool, breed: str | None = None) -> None:
+        if name in _STOP or name.lower() in ("and", "the", "a", "an") or name.lower() in seen:
+            return
+        seen.add(name.lower())
+        found.append((pos, name, species, yours, breed))
+
+    for m in _PET_LIST.finditer(text):
+        species, yours = _species_of(m.group(2)), m.group(1) in ("my", "our")
+        for item in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*", m.group(3)):
+            if not (nm := re.match(r"\(?\s*([A-Z][a-z'’]+)", item)):
+                continue
+            breed = re.search(rf"\b((?:[\w/-]+\s+){{0,2}}?(?:{_BREED_WORD}))\b", item[nm.end():], re.I)
+            add(m.start() + m.group(0).find(nm.group(1)), nm.group(1),
+                _species_of(breed.group(1).split()[-1]) if breed else species, yours, breed.group(1).lower() if breed else None)
+    for m in _PET_BREED.finditer(text):
+        if m.group(1)[0].isupper():
+            add(m.start(), m.group(1), _BREED_SPECIES.get(m.group(3).lower(), "dog"), False, m.group(2).lower())
     for m in _PET_AFTER.finditer(text):
-        name = m.group(3)
-        if name in _STOP or name.lower() in ("and", "the"):
-            continue
-        species = m.group(2).lower()
-        found.append((m.start(), name, None if species == "pet" else _SPECIES.get(species, species), m.group(1) in ("my", "our")))
+        add(m.start(), m.group(3), _species_of(m.group(2)), m.group(1) in ("my", "our"))
     for m in _PET_BEFORE.finditer(text):
-        species = m.group(3).lower()
-        if m.group(1) not in _STOP and not any(f[1] == m.group(1) for f in found):
-            found.append((m.start(), m.group(1), None if species == "pet" else _SPECIES.get(species, species), m.group(2) in ("my", "our")))
+        add(m.start(), m.group(1), _species_of(m.group(3)), m.group(2) in ("my", "our"))
     return sorted(found)
 
 
@@ -781,9 +821,9 @@ def capture(text: str, names: list[str], now: datetime | None = None):
                 details[who]["links"].append(PersonLink(person=target, kind="introduced_by"))
                 targets.add(target)
 
-    for at, pet, species, yours in pets_in(text):
+    for at, pet, species, yours, breed in pets_in(text):
         if not yours:
-            details[owner(at + 1)]["pets"].append(PetMention(name=pet, species=species))
+            details[owner(at + 1)]["pets"].append(PetMention(name=pet, species=species, notes=breed))
 
     pos = 0
     for raw in re.split(r"(?<=[,.;!?])\s+|\s+-\s+", text):
@@ -929,5 +969,5 @@ def heuristic_parse(
         intent=intent, people=people, place=place,
         place_category=categorize(place.split()) if place else None,
         occurred_at=_when(lowered, now), summary=summary, follow_ups=captured_follow_ups if intent == "log" else [],
-        pets=[PetMention(name=n, species=s) for _, n, s, yours in found_pets if yours] if intent == "log" else [],
+        pets=[PetMention(name=n, species=s, notes=b) for _, n, s, yours, b in found_pets if yours] if intent == "log" else [],
     )

@@ -291,6 +291,52 @@
   .keys { color: var(--faint); }
   .keys kbd { font: 400 10.5px var(--mono); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; margin-right: 3px; }
 
+  /* ── landing ────────────────────────────────────────────────────── */
+  .wordmark-btn { font: 400 26px/1 var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+  .landing { padding-bottom: 24px; }
+  .landing .kicker { color: var(--sage); }
+  .landing h1 { margin: 14px 0 0; font: 400 clamp(52px, 12vw, 92px)/0.98 var(--serif); letter-spacing: -0.03em; text-wrap: balance; }
+  .landing .lead { margin: 22px 0 0; font: italic 400 clamp(19px, 4.6vw, 23px)/1.42 var(--serif); color: var(--muted); max-width: 30em; text-wrap: pretty; }
+  .landing .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 30px; }
+  .landing .go { border-radius: 999px; padding: 13px 22px; background: var(--ink); color: var(--bg); font: 400 17px var(--serif); font-style: italic; transition: transform .1s, opacity .2s; }
+  .landing .go:hover { opacity: .88; }
+  .landing .go:active { transform: scale(.98); }
+  .beat { margin-top: 84px; display: grid; gap: 22px; }
+  .beat .n { color: var(--faint); }
+  .beat h2 { margin: 6px 0 0; font: 400 clamp(30px, 7vw, 40px)/1.08 var(--serif); letter-spacing: -0.015em; text-wrap: balance; }
+  .beat p { margin: 10px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; max-width: 34em; }
+  .mock { border: 1px solid var(--line-strong); border-radius: 18px; padding: 20px; background: var(--card); box-shadow: 0 1px 0 var(--line), 0 20px 40px -28px rgba(0,0,0,.35); }
+  .mock .said-in { font: 400 19px/1.45 var(--serif); }
+  .mock .pills { margin-top: 14px; }
+  .mock .blank { display: inline-block; min-width: 3.2em; border-bottom: 1px solid currentColor; }
+  .mock .nm-big { font: 400 46px/1 var(--serif); letter-spacing: -0.02em; margin-top: 14px; }
+  .mock .row { color: var(--muted); margin-top: 6px; font-size: 15px; }
+  .mock .row b { font-weight: 400; color: var(--ink); }
+  .mock .live { color: var(--sage); }
+  .mock .nudge-line { font: italic 400 22px/1.3 var(--serif); color: var(--beet); }
+  .tenets { margin-top: 84px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 28px; }
+  .tenets div { padding: 18px 0; border-top: 1px solid var(--line); }
+  .tenets b { display: block; font: 400 19px/1.3 var(--serif); font-weight: 400; }
+  .tenets span { display: block; margin-top: 6px; color: var(--muted); font-size: 14.5px; }
+  .closing { margin-top: 84px; padding-top: 34px; border-top: 1px solid var(--line-strong); }
+  .closing h2 { margin: 0; font: 400 clamp(34px, 8vw, 48px)/1.05 var(--serif); letter-spacing: -0.02em; }
+  .keyform { margin-top: 26px; max-width: 360px; }
+  .keyform input { width: 100%; border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; outline: 0; color: var(--ink); font: 400 15px var(--mono); padding: 8px 0; }
+  .keyform input:focus { border-color: var(--sage); }
+  .keyform .err { color: var(--beet); min-height: 18px; margin-top: 10px; }
+  .gate.landing-page { display: block; min-height: 100dvh; padding: 0; }
+
+  /* ── settings ───────────────────────────────────────────────────── */
+  .danger { color: var(--beet); }
+  .confirm { margin-top: 14px; padding: 16px; border: 1px solid color-mix(in srgb, var(--beet) 40%, var(--line)); border-radius: 12px; }
+  .confirm input { width: 100%; margin-top: 10px; border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; outline: 0; font: 400 17px var(--serif); padding: 6px 0; color: var(--ink); }
+  .confirm button[disabled] { opacity: .35; cursor: not-allowed; }
+  .pick { display: block; width: 100%; text-align: left; padding: 11px 0; border-bottom: 1px solid var(--line); font: 400 18px var(--serif); }
+  .pick span { font: 400 13px var(--sans); color: var(--faint); margin-left: 8px; }
+  .petfix { margin-top: 14px; }
+  .petfix .row2 { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: baseline; margin-top: 10px; }
+  .petfix input, .petfix select { border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; color: var(--ink); font: 400 16px var(--serif); padding: 4px 0; outline: 0; }
+
   /* ── gate ───────────────────────────────────────────────────────── */
   .gate { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
   .gate form { width: min(340px, 100%); }
@@ -322,7 +368,7 @@
 
 <div class="wrap" id="app" hidden>
   <header>
-    <span class="wordmark">beet</span>
+    <button class="wordmark-btn" data-view="about" aria-label="About Beet">beet</button>
     <nav class="mono" id="nav" aria-label="Views"></nav>
     <span class="mono phase" id="phase"></span>
   </header>
@@ -330,14 +376,7 @@
   <footer id="foot"></footer>
 </div>
 
-<div class="gate" id="gate" hidden>
-  <form id="gate-form">
-    <div class="wordmark">beet</div>
-    <p>Enter your key to open your garden.</p>
-    <input id="gate-key" type="password" autocomplete="current-password" placeholder="key" aria-label="Your key">
-    <div class="mono" id="gate-err"></div>
-  </form>
-</div>
+<div class="gate landing-page" id="gate" hidden></div>
 
 <script>
 (() => {
@@ -450,7 +489,7 @@
 
   // ── nav & keys ──────────────────────────────────────────────────────
   function renderNav() {
-    const current = ["person", "place", "around"].includes(view.kind) ? null : view.kind;
+    const current = VIEWS.some(([k]) => k === view.kind) ? view.kind : null;
     $("#nav").innerHTML = VIEWS.map(([k, label], i) => `<button data-view="${k}" ${current === k ? 'aria-current="page"' : ""} title="${label} (${i + 1})">${label}${k === "recall" && state.recall_due ? '<span class="dot" aria-label="names to revisit"></span>' : ""}</button>`).join("");
     $("#app").classList.toggle("wide", view.kind === "web");
   }
@@ -811,7 +850,7 @@
       return `<div class="face">${avatar(p)}<div>
         <div class="top"><button class="name" data-person="${p.id}">${esc(p.name)}</button>
           ${p.active ? `<span class="mono live">${live ? "likely here now" : "likely here"}</span>` : ""}
-          <span class="mono faint">${esc([...ties, ...windows].join(" · ") || (p.times > 1 ? `met here ${p.times}×` : p.times ? "met here" : ""))}</span></div>
+          <span class="mono faint" style="white-space:nowrap">${esc([...ties, ...windows].join(" · ") || (p.times > 1 ? `met here ${p.times}×` : p.times ? "met here" : ""))}</span></div>
         ${p.hook || p.cue ? `<div class="hook">${esc([p.hook, p.cue].filter(Boolean).join(" · "))}</div>` : p.relation ? `<div class="hook">${esc(p.relation)}</div>` : ""}
         ${p.last ? `<div class="said">“${esc(p.last.summary)}”</div><div class="when mono">${esc(dayLabel(p.last.at))}</div>` : ""}
       </div></div>`;
@@ -887,6 +926,99 @@
     send(`/api/recall/${c.id}`, "POST", { grade: g }).catch(() => {});
     drill.i += 1; drill.revealed = false;
     renderRecall(false);
+  }
+
+  // ── settings: the deliberate things live here ───────────────────────
+  let forgetQ = "", forgetPick = null;
+  function renderSettings() {
+    const q = forgetQ.trim().toLowerCase();
+    const people = [...state.people].sort((a, b) => a.name.localeCompare(b.name))
+      .filter((p) => !q || namesOf(p).some((n) => n.includes(q)));
+    const pick = forgetPick && state.people.find((p) => p.id === forgetPick);
+    main.innerHTML = `<div class="view"><div class="lede"><h1>Settings</h1><p>The deliberate things.</p></div>
+      <section class="part"><div class="mono">your data</div><ul class="list">
+        <li><span>Bring in your address book</span><button class="quiet-action mono" data-view="import">import contacts →</button></li>
+        <li><span>Everything, as JSON and a Markdown file per person</span><button class="quiet-action mono" data-export="1">export ↓</button></li></ul></section>
+      <section class="part"><div class="mono danger">forget someone</div>
+        <p class="faint" style="margin:10px 0 0">This erases a person, everything you noted about them, and moments that were only about them. It can't be undone; export first if you might want it back.</p>
+        <input class="search" id="forget-q" placeholder="Find someone…" value="${esc(forgetQ)}" autocomplete="off" aria-label="Find someone to forget">
+        ${pick ? `<div class="confirm"><div>Type <b>${esc(pick.name)}</b> to forget them.</div>
+            <input id="forget-confirm" autocomplete="off" aria-label="Type their name to confirm">
+            <div style="display:flex;gap:18px;margin-top:14px"><button class="quiet-action mono danger" id="forget-go" disabled>forget ${esc(pick.name)}</button>
+              <button class="quiet-action mono" id="forget-cancel">cancel</button></div></div>`
+          : q ? `<div id="forget-list">${people.slice(0, 12).map((p) => `<button class="pick" data-forget-pick="${p.id}">${esc(p.name)}<span>${esc(p.relation || p.last_seen_ago)}</span></button>`).join("") || `<p class="faint">No one by that name.</p>`}</div>` : ""}
+      </section>
+      <section class="part"><div class="mono">this device</div><ul class="list">
+        <li><span>Sign out of Beet in this browser</span><button class="quiet-action mono" id="signout">sign out</button></li></ul></section>
+    </div>`;
+    const input = $("#forget-q");
+    input.addEventListener("input", () => { forgetQ = input.value; forgetPick = null; renderSettings(); const i = $("#forget-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
+    if (pick) {
+      const c = $("#forget-confirm"), goBtn = $("#forget-go");
+      c.focus();
+      c.addEventListener("input", () => { goBtn.disabled = c.value.trim().toLowerCase() !== pick.name.toLowerCase(); });
+      $("#forget-cancel").onclick = () => { forgetPick = null; renderSettings(); };
+      goBtn.onclick = async () => {
+        if (goBtn.disabled) return;
+        state = await send(`/api/people/${pick.id}`, "DELETE");
+        forgetPick = null; forgetQ = "";
+        renderSettings();
+        say2(`${pick.name} is forgotten.`);
+      };
+    }
+    $("#signout").onclick = async () => { await send("/api/logout", "POST").catch(() => {}); location.hash = ""; showGate(); };
+  }
+
+  // ── the landing page: what Beet is for ──────────────────────────────
+  const SEEN = "beet.landing.seen";
+  const seen = () => { try { return localStorage.getItem(SEEN) === "1"; } catch { return true; } };
+  const markSeen = () => { try { localStorage.setItem(SEEN, "1"); } catch {} };
+  function landingHtml(cta) {
+    const pill = (k, v, cls = "") => `<span class="pill ${cls}">${k ? `<span class="k">${k}</span>` : ""}<span class="lbl">${v}</span>&nbsp;</span>`;
+    return `<article class="landing">
+      <div class="mono kicker">beet · a memory for the people in your life</div>
+      <h1>Never forget a name.</h1>
+      <p class="lead">Tell Beet who you met in one sentence. It remembers their name, their face, where you met and what matters to them, and brings it back right before you need it, so you can show up for people.</p>
+      <div class="cta">${cta}</div>
+
+      <section class="beat"><div><div class="mono n">01 · say it once</div><h2>One sentence in. Everything understood.</h2>
+        <p>No forms, no fields. Write the way you'd tell a friend, and fix anything with one tap.</p></div>
+        <div class="mock"><div class="said-in">Met Jordan at Mantra Sukha, tall, studies robotics, knows Pranav, his dog Mango, grab matcha next week</div>
+          <div class="pills">${pill("new", "Jordan", "person")}${pill("at", "Mantra Sukha", "place")}${pill("looks", "tall")}${pill("about", "studies robotics")}${pill("knows", "Pranav", "link")}${pill("dog", "Mango", "pet")}${pill("next time", "Grab matcha · Thu", "thread")}</div></div></section>
+
+      <section class="beat"><div><div class="mono n">02 · names that stick</div><h2>A minute a day, and the name is yours.</h2>
+        <p>New names come back a day, three days and a week after you meet, right when they'd slip. You see the clues, never the name, until you've said it to yourself.</p></div>
+        <div class="mock"><div class="row">“Met <span class="blank"></span> after the morning spin class”</div>
+          <div class="row">Works at <b>Oceanside Gym</b> <span style="white-space:nowrap">Mon–Fri 05:00–10:00</span> · knows <b>John</b> · red beanie</div>
+          <div class="nm-big">Tara</div><div class="mono faint" style="margin-top:6px">TAH-rah · rhymes with far-ah</div></div></section>
+
+      <section class="beat"><div><div class="mono n">03 · before you walk in</div><h2>Know who you'll see, and what you last talked about.</h2>
+        <p>Places knows who's usually where and when. Open it in the parking lot and walk in with their name and their news.</p></div>
+        <div class="mock"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font:400 22px var(--serif)">Oceanside Gym</span><span class="mono live">2 likely now</span></div>
+          <div class="row" style="margin-top:12px"><b>Tara</b> · <span class="live">likely here now</span> · red beanie, big laugh</div>
+          <div class="row" style="font-family:var(--serif);font-style:italic">“Training for her first triathlon”</div>
+          <div class="row" style="margin-top:12px"><b>John</b> · trail shoes · <span style="white-space:nowrap">Mon &amp; Wed 06:00–08:00</span></div></div></section>
+
+      <section class="beat"><div><div class="mono n">04 · build people up</div><h2>Remember what they're building. Ask about it.</h2>
+        <p>Beet keeps the threads: the launch, the move, the marathon, the book they lent you, their dog's name. At most one gentle thought a day, never a to-do list.</p></div>
+        <div class="mock"><div class="nudge-line">Maya's birthday is Monday.</div><div class="row">You noted: wants to take a ceramics class.</div>
+          <div class="row" style="margin-top:14px"><span class="mono" style="color:var(--beet)">next time</span>&nbsp; Ask Devin how the studio launch went</div></div></section>
+
+      <section class="tenets">
+        <div><b>A garden, not a CRM.</b><span>People aren't leads. No streaks, no scores, no overdue badges.</span></div>
+        <div><b>Yours, for decades.</b><span>One private file. Export everything to plain JSON and Markdown anytime.</span></div>
+        <div><b>Wherever you are.</b><span>Type it, text it, or tap a Shortcut. Import your contacts in a minute.</span></div>
+        <div><b>Pets have names too.</b><span>Kept apart from people, remembered all the same.</span></div>
+      </section>
+
+      <section class="closing"><h2>The people in your life, remembered.</h2><div class="cta">${cta}</div>
+        <p class="faint" style="margin-top:22px;font-size:13.5px">Want your own? Beet is open source and runs on your own computer or a small private server. <a class="name" href="https://github.com/acrooot/beet" target="_blank" rel="noopener">github.com/acrooot/beet</a></p></section>
+    </article>`;
+  }
+  function renderAbout() {
+    markSeen();
+    const demo = state.channels.demo;
+    main.innerHTML = `<div class="view">${landingHtml(`<button class="go" data-view="stream">${demo ? "step into the demo garden →" : "open your garden →"}</button>${demo ? `<span class="faint" style="font-size:14px">a sample garden; try anything</span>` : ""}`)}</div>`;
   }
 
   // ── importing contacts ──────────────────────────────────────────────
@@ -1010,7 +1142,7 @@
       <section class="part"><div class="mono">moments</div><ol class="list timeline">${p.timeline.map((m) => `
         <li><time class="mono">${shortDate(m.occurred_at)}</time><div>${linkify(m.summary, m.people.filter((x) => x.id !== p.id))}
           ${m.place ? `<div class="meta">${stamp(m)}</div>` : ""}</div></li>`).join("")}</ol></section>
-      <button class="forget quiet-action" id="forget">forget ${esc(p.name)}</button>
+      <div class="petfix" id="petfix"><button class="quiet-action mono" id="petfix-open">not a person? ${esc(p.name)} is a pet</button></div>
     </div>`;
     wireField(`With ${p.name}: `);
     renderPills();
@@ -1049,17 +1181,22 @@
       state = await api("/api/state");
       renderPerson(id);
     };
-    const forget = $("#forget");
-    forget.onclick = async () => {
-      if (!forget.classList.contains("armed")) {
-        forget.classList.add("armed");
-        forget.textContent = `tap again to erase everything only about ${p.name}`;
-        setTimeout(() => { forget.classList.remove("armed"); forget.textContent = `forget ${p.name}`; }, 4000);
-        return;
-      }
-      state = await send(`/api/people/${id}`, "DELETE");
-      go({ kind: "garden" }, false);
-      history.replaceState({}, "", "#garden");
+    $("#petfix-open").onclick = () => {
+      const owners = p.companions.map((c) => `<option value="${c.id}">${esc(c.name)}'s</option>`).join("");
+      $("#petfix").innerHTML = `<div class="mono faint">turn ${esc(p.name)} into a pet</div>
+        <div class="row2"><span>${esc(p.name)} is</span><select id="pet-owner" aria-label="Whose pet">${owners}<option value="">my</option></select>
+          <input id="pet-species" placeholder="dog" size="10" aria-label="Species" value="${esc(/poodle|retriever|lab|terrier|dog|pup/i.test(p.facts.concat(p.cues).map((f) => f.text).join(" ")) ? "dog" : "")}">
+          <button class="quiet-action mono" id="pet-go">make it so</button><button class="quiet-action mono" id="pet-cancel">cancel</button></div>
+        <div class="faint" style="margin-top:8px;font-size:13px">Their moments stay. What you noted about them becomes the pet's notes.</div>`;
+      $("#pet-cancel").onclick = () => renderPerson(id);
+      $("#pet-go").onclick = async () => {
+        const owner = $("#pet-owner").value;
+        const res = await send(`/api/people/${id}/pet`, "POST", { owner_id: owner ? +owner : null, species: $("#pet-species").value });
+        state = res.state;
+        if (res.owner_id) { history.replaceState({}, "", `#p${res.owner_id}`); view = { kind: "person", id: res.owner_id }; }
+        else { history.replaceState({}, "", "#garden"); view = { kind: "garden" }; }
+        render();
+      };
     };
   }
 
@@ -1133,6 +1270,8 @@
       else if (k === "places") await renderPlaces();
       else if (k === "recall") await renderRecall();
       else if (k === "import") renderImport();
+      else if (k === "settings") renderSettings();
+      else if (k === "about") renderAbout();
       else renderStream();
     } catch (err) {
       if (err.message === "auth") return;
@@ -1164,7 +1303,7 @@
 
   // ── events ──────────────────────────────────────────────────────────
   document.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-back],[data-undo],[data-around],[data-view],[data-pill-x],[data-pill-edit],[data-grade],[data-reveal],[data-chip],[data-remove],[data-add-kind],[data-export],[data-toggle],[data-venue-more],[data-import-go],[data-import-pick],[data-garden-all]");
+    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-back],[data-undo],[data-around],[data-view],[data-pill-x],[data-pill-edit],[data-grade],[data-reveal],[data-chip],[data-remove],[data-add-kind],[data-export],[data-toggle],[data-venue-more],[data-import-go],[data-import-pick],[data-garden-all],[data-forget-pick]");
     if (!t) return;
     e.preventDefault();
     const d = t.dataset;
@@ -1186,6 +1325,7 @@
       if (d.toggle === "near" && radarFilter.near) nearMe();
       return;
     }
+    if (d.forgetPick) { forgetPick = +d.forgetPick; return renderSettings(); }
     if (d.gardenAll) { gardenAll = true; return renderGarden(); }
     if (d.importGo) return importGo();
     if (d.venueMore) { openVenues.add(+d.venueMore); return renderVenues(); }
@@ -1243,7 +1383,7 @@
     let m;
     view = (m = h.match(/^#p(\d+)$/)) ? { kind: "person", id: +m[1] }
          : (m = h.match(/^#pl(\d+)$/)) ? { kind: "place", id: +m[1] }
-         : ["#around", "#garden", "#web", "#places", "#recall", "#import"].includes(h) ? { kind: h.slice(1) } : { kind: "stream" };
+         : ["#around", "#garden", "#web", "#places", "#recall", "#import", "#settings", "#about"].includes(h) ? { kind: h.slice(1) } : { kind: "stream" };
     render();
   });
 
@@ -1264,20 +1404,33 @@
       <div class="links mono"><button class="quiet-action" data-around="1">who's around here</button>
         <button class="quiet-action" data-view="import">import contacts</button>
         <button class="quiet-action" data-export="1">export life archive ↓</button>
+        <button class="quiet-action" data-view="settings">settings</button>
         ${c.sms && c.sms_number ? `<span>text ${esc(c.sms_number)}</span>` : ""}</div>
       ${hover ? `<div class="keys"><kbd>/</kbd> or <kbd>${MAC ? "⌘" : "Ctrl"}K</kbd> capture &nbsp; <kbd>1</kbd>–<kbd>5</kbd> views &nbsp; <kbd>r</kbd> recall &nbsp; <kbd>${MAC ? "⌘" : "Ctrl"}Z</kbd> undo</div>` : ""}
       <div>Private to you: everything lives in one file on ${where}, and the archive is plain JSON and Markdown you can keep forever.${c.ai ? " Claude reads each note to understand it." : c.local_model ? " A model on your own hardware reads each note; nothing leaves it." : ""}</div>`;
   }
 
   // ── sign-in & boot ──────────────────────────────────────────────────
-  function showGate() { $("#app").hidden = true; $("#gate").hidden = false; $("#gate-key").focus(); }
-  $("#gate-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await send("/api/login", "POST", { token: $("#gate-key").value });
-      $("#gate").hidden = true; boot();
-    } catch { $("#gate-err").textContent = "that key doesn't match"; }
-  });
+  function showGate() {
+    $("#app").hidden = true;
+    const gate = $("#gate");
+    gate.innerHTML = `<div class="wrap"><header><span class="wordmark">beet</span></header><main>${landingHtml(
+      `<button class="go" id="have-key">I have a key</button>`)}
+      <form class="keyform" id="gate-form" hidden><div class="mono faint">your key</div>
+        <input id="gate-key" type="password" autocomplete="current-password" placeholder="paste it here" aria-label="Your key">
+        <div class="mono err" id="gate-err"></div></form></main></div>`;
+    gate.hidden = false;
+    $$("#have-key, .closing .go", gate).forEach((b) => b.addEventListener("click", () => {
+      const f = $("#gate-form"); f.hidden = false; f.scrollIntoView({ behavior: "smooth", block: "center" }); $("#gate-key").focus();
+    }));
+    $("#gate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await send("/api/login", "POST", { token: $("#gate-key").value });
+        gate.hidden = true; boot();
+      } catch { $("#gate-err").textContent = "that key doesn't match"; }
+    });
+  }
 
   async function boot() {
     const key = location.hash.match(/key=([^&]+)/);
@@ -1289,6 +1442,7 @@
     $("#gate").hidden = true;
     $("#app").hidden = false;
     renderFoot();
+    if (state.channels.demo && !seen() && !location.hash) history.replaceState({}, "", "#about");
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
   window.addEventListener("hashchange", () => { if (/key=/.test(location.hash)) boot().catch(() => {}); });

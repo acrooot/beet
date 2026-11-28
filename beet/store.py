@@ -339,6 +339,31 @@ class Store:
             (owner_id, name.strip(), species, notes, birthday, moment_id, utcnow()),
         ).lastrowid
 
+    def companions(self, person_id: int) -> list[dict]:
+        """People who share moments with someone, most shared first: who a misread 'person' belongs to."""
+        with self.tx() as db:
+            return [dict(r) for r in db.execute(
+                """SELECT p.id, p.name, COUNT(*) AS shared FROM moment_people a
+                   JOIN moment_people b ON a.moment_id = b.moment_id AND b.person_id != a.person_id
+                   JOIN people p ON p.id = b.person_id WHERE a.person_id = ?
+                   GROUP BY p.id ORDER BY shared DESC, p.name""", (person_id,))]
+
+    def person_to_pet(self, person_id: int, owner_id: int | None, species: str | None = None) -> int:
+        """Beet took a pet for a person. Make them a pet (keeping what you noted as the pet's notes),
+        and take the person away. Moments stay; they just no longer list a person who wasn't one."""
+        with self.tx() as db:
+            me = db.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+            if not me:
+                raise KeyError(person_id)
+            notes = "; ".join(r["text"] for r in db.execute(
+                "SELECT text FROM facts WHERE person_id = ? ORDER BY id", (person_id,))) or None
+            pet = self.add_pet(db, owner_id if owner_id != person_id else None, me["name"], species, notes,
+                               birthday=me["birthday"])
+            db.execute("UPDATE pets SET moment_id = NULL WHERE id = ?", (pet,))
+            db.execute("UPDATE pets SET owner_id = ? WHERE owner_id = ?", (owner_id, person_id))  # its own "pets"
+            db.execute("DELETE FROM people WHERE id = ?", (person_id,))
+        return pet
+
     def pets(self, owner_id: int | None = None, everyone: bool = False) -> list[dict]:
         sql = "SELECT pets.*, people.name AS owner FROM pets LEFT JOIN people ON people.id = pets.owner_id"
         args: tuple = ()
