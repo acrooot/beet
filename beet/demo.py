@@ -24,24 +24,45 @@ PEOPLE = [
 ]
 
 
+# Real coordinates, so proximity queries work in the demo without calling a geocoder.
+PLACES = {
+    "Oceanside Gym": ("gym", 33.1959, -117.3795, "Oceanside, CA"),
+    "Carlsbad Coffee Shop": ("cafe", 33.1581, -117.3506, "Carlsbad Village, Carlsbad, CA"),
+    "Encinitas Farmers Market": ("shop", 33.0461, -117.2930, "Leucadia, Encinitas, CA"),
+    "Leucadia": ("area", 33.0645, -117.3014, "Leucadia, Encinitas, CA"),
+}
+
+
 def seed_demo(brain: Brain) -> None:
     store = brain.store
     if store.people():
         return
     now = brain.now()
+    place_ids = {
+        name: store.add_place(name, cat, address, lat, lng, f"demo:{name}")
+        for name, (cat, lat, lng, address) in PLACES.items()
+    }
+    today = now.astimezone(timezone.utc).isoformat(timespec="seconds")
     with store.tx() as db:
         for name, relation, circle, every, count, since, place, summaries, facts in PEOPLE:
             pid = None
             for i in range(count):
                 when = now - timedelta(days=since + every * (count - 1 - i), hours=i % 5)
+                stamp = when.astimezone(timezone.utc).isoformat(timespec="seconds")
                 summary = summaries[i % len(summaries)]
                 mid = db.execute(
-                    "INSERT INTO moments (raw, summary, place, occurred_at, source) VALUES (?, ?, ?, ?, 'demo')",
-                    (summary, summary, place, when.astimezone(timezone.utc).isoformat(timespec="seconds")),
+                    "INSERT INTO moments (raw, summary, place, place_id, occurred_at, source) VALUES (?, ?, ?, ?, ?, 'demo')",
+                    (summary, summary, place, place_ids[place], stamp),
                 ).lastrowid
                 if pid is None:
                     pid = store.add_person(db, name, relation, circle, mid)
                 db.execute("INSERT INTO moment_people VALUES (?, ?)", (mid, pid))
+                store.add_edge(db, pid, place_ids[place], "MET_AT", stamp, mid)
+            if name == "Maya":
+                store.add_edge(db, pid, place_ids["Leucadia"], "LIVES_IN", today)
+            if name == "John":
+                store.add_edge(db, pid, place_ids["Oceanside Gym"], "FREQUENTS", today,
+                               routine_window='{"days": ["mon", "wed"], "time_of_day": "morning"}')
             for fact in facts:
                 db.execute(
                     "INSERT INTO facts (person_id, text, created_at) VALUES (?, ?, ?)",

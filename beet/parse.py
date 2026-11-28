@@ -9,15 +9,37 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date
+from datetime import datetime, timedelta
 from typing import Literal, Optional
 
 import anthropic
 from pydantic import BaseModel, ValidationError
 
+from .geocode import CATEGORIES, Category, categorize
+
 log = logging.getLogger("beet.parse")
 
 Circle = Literal["family", "close", "friend", "acquaintance"]
+RelationType = Literal["MET_AT", "LIVES_IN", "FREQUENTS", "WORKED_AT"]
+Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+TimeOfDay = Literal["morning", "afternoon", "evening", "night"]
+
+
+class Routine(BaseModel):
+    """When someone tends to be somewhere ("Tuesday mornings")."""
+
+    days: list[Weekday]
+    time_of_day: Optional[TimeOfDay]
+
+
+class PlaceLink(BaseModel):
+    """A standing tie between a person and a place, beyond where you met today."""
+
+    place: str
+    category: Category
+    relation_type: RelationType
+    routine: Optional[Routine]
+    notes: Optional[str]
 
 
 class PersonMention(BaseModel):
@@ -25,6 +47,7 @@ class PersonMention(BaseModel):
     relation: Optional[str]
     circle: Circle
     facts: list[str]
+    places: list[PlaceLink] = []
 
 
 class FollowUp(BaseModel):
@@ -36,7 +59,9 @@ class FollowUp(BaseModel):
 class Parsed(BaseModel):
     intent: Literal["log", "ask"]
     people: list[PersonMention]
-    place: Optional[str]
+    place: Optional[str]  # where this moment happened; everyone present gets a MET_AT edge
+    place_category: Optional[Category] = None
+    occurred_at: Optional[str] = None  # local ISO datetime when the note says when ("at 9am", "yesterday")
     summary: str
     follow_ups: list[FollowUp]
 
@@ -70,7 +95,21 @@ events, preferences, what they're working through. Short phrases written about t
 ("training for a marathon", "just adopted a puppy named Miso"). Record only what the note \
 states. Never infer sensitive traits or add judgments.
 
-place: where it happened, as a proper name ("Carlsbad Coffee Shop"), or null.
+- places: standing ties between this person and a place that the note states, beyond \
+where you met today: LIVES_IN ("lives in Encinitas"), WORKED_AT ("works at Northwind", \
+"used to work at Qualcomm"), FREQUENTS ("climbs at Mesa Rim most Tuesdays"). Give the \
+place as a proper name, its category, and a routine (days, time_of_day) only when the note \
+says when they're usually there. notes: a short phrase of context, or null. Empty if none.
+
+place: where this moment happened, as a proper name ("Carlsbad Coffee Shop"), or null. \
+Everyone in the note is linked to it as MET_AT; don't repeat it in their places.
+
+place_category: what kind of place that is: gym, cafe, restaurant, bar, campus, office, \
+park, event, home, shop, area (a city or neighborhood), or other. Null when place is null.
+
+occurred_at: when the moment happened, as a local ISO datetime (YYYY-MM-DDTHH:MM), only \
+if the note says ("at 9am", "yesterday evening", "last Saturday"). Resolve it against the \
+current date and time. Null when the note doesn't say, which means just now.
 
 summary: the moment in at most 12 words, in the user's voice, using the people's names \
 ("Coffee with Devin at Carlsbad Coffee Shop"). For "ask" notes, restate the question.
@@ -82,6 +121,33 @@ resolved against today's date; otherwise null.
 """
 
 _STR_OR_NULL = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+_CATEGORY = {"type": "string", "enum": list(CATEGORIES)}
+_ROUTINE = {
+    "anyOf": [
+        {
+            "type": "object",
+            "properties": {
+                "days": {"type": "array", "items": {"type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}},
+                "time_of_day": {"anyOf": [{"type": "string", "enum": ["morning", "afternoon", "evening", "night"]}, {"type": "null"}]},
+            },
+            "required": ["days", "time_of_day"],
+            "additionalProperties": False,
+        },
+        {"type": "null"},
+    ]
+}
+_PLACE_LINK = {
+    "type": "object",
+    "properties": {
+        "place": {"type": "string"},
+        "category": _CATEGORY,
+        "relation_type": {"type": "string", "enum": ["MET_AT", "LIVES_IN", "FREQUENTS", "WORKED_AT"]},
+        "routine": _ROUTINE,
+        "notes": _STR_OR_NULL,
+    },
+    "required": ["place", "category", "relation_type", "routine", "notes"],
+    "additionalProperties": False,
+}
 
 OUTPUT_SCHEMA = {
     "type": "object",
@@ -96,12 +162,15 @@ OUTPUT_SCHEMA = {
                     "relation": _STR_OR_NULL,
                     "circle": {"type": "string", "enum": ["family", "close", "friend", "acquaintance"]},
                     "facts": {"type": "array", "items": {"type": "string"}},
+                    "places": {"type": "array", "items": _PLACE_LINK},
                 },
-                "required": ["name", "relation", "circle", "facts"],
+                "required": ["name", "relation", "circle", "facts", "places"],
                 "additionalProperties": False,
             },
         },
         "place": _STR_OR_NULL,
+        "place_category": {"anyOf": [_CATEGORY, {"type": "null"}]},
+        "occurred_at": _STR_OR_NULL,
         "summary": {"type": "string"},
         "follow_ups": {
             "type": "array",
@@ -113,7 +182,7 @@ OUTPUT_SCHEMA = {
             },
         },
     },
-    "required": ["intent", "people", "place", "summary", "follow_ups"],
+    "required": ["intent", "people", "place", "place_category", "occurred_at", "summary", "follow_ups"],
     "additionalProperties": False,
 }
 
@@ -150,7 +219,7 @@ class ClaudeReader:
             raise Unavailable
         return next((b.text for b in response.content if b.type == "text"), "")
 
-    def parse(self, text: str, known: list[dict], today: date) -> Parsed:
+    def parse(self, text: str, known: list[dict], now: datetime) -> Parsed:
         roster = "\n".join(
             f"- {p['name']}" + (f" ({p['relation']})" if p.get("relation") else "") for p in known[:200]
         )
@@ -160,7 +229,7 @@ class ClaudeReader:
             messages=[
                 {
                     "role": "user",
-                    "content": f"Today is {today:%A, %B %d, %Y}.\n\n"
+                    "content": f"It is now {now:%A, %B %d, %Y, %H:%M}.\n\n"
                     f"Known people:\n{roster or '(none yet)'}\n\n"
                     f"Note:\n{text}",
                 }
@@ -200,20 +269,74 @@ _ROLES = (
 _FAMILY = {"sister", "brother", "mom", "dad", "mother", "father", "wife", "husband", "cousin", "aunt", "uncle", "grandma", "grandpa"}
 _ASK_STARTS = ("who ", "what ", "when ", "where ", "did ", "tell me", "remind me", "how ")
 
-_PLACE_RE = re.compile(r"\b(?:at|@)\s+(?:the\s+)?([A-Z][\w'&-]*(?:\s+[A-Z][\w'&-]*)*)")
+_PROPER = r"(?:the\s+)?([A-Z][\w'&-]*(?:\s+[A-Z][\w'&-]*)*)"
+_PLACE_RE = re.compile(rf"\b(?:at|@)\s+{_PROPER}")
 _NAME_RE = re.compile(r"\b[A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+)*")
+_LINK_RES: list[tuple[str, re.Pattern]] = [
+    ("LIVES_IN", re.compile(rf"\b(?:lives?|living|moved)\s+(?:in|to)\s+{_PROPER}")),
+    ("WORKED_AT", re.compile(rf"\b(?:works?|worked|working|interns?|interned)\s+(?:at|for)\s+{_PROPER}")),
+    ("FREQUENTS", re.compile(rf"\b(?:goes|go|climbs|trains|runs|swims|hangs out|is a regular)\s+(?:to|at)\s+{_PROPER}")),
+]
+_DAYS = {"mon": "monday", "tue": "tuesday", "wed": "wednesday", "thu": "thursday", "fri": "friday", "sat": "saturday", "sun": "sunday"}
+_CLOCK_RE = re.compile(r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", re.I)
 
 
-def heuristic_parse(text: str, known: list[dict], known_places: list[str] = ()) -> Parsed:
+def _when(lowered: str, now: datetime | None) -> str | None:
+    """Local ISO datetime for "at 9am", "yesterday", "this morning"… or None for "just now"."""
+    if now is None:
+        return None
+    day, hour, minute = now.date(), None, 0
+    if "yesterday" in lowered or "last night" in lowered:
+        day -= timedelta(days=1)
+    if m := _CLOCK_RE.search(lowered):
+        hour = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "pm" else 0)
+        minute = int(m.group(2) or 0)
+    elif "last night" in lowered or "tonight" in lowered:
+        hour = 20
+    elif "this morning" in lowered:
+        hour = 9
+    if hour is None and day == now.date():
+        return None
+    when = datetime.combine(day, now.time() if hour is None else datetime.min.time().replace(hour=hour, minute=minute))
+    return when.strftime("%Y-%m-%dT%H:%M")
+
+
+def _routine(lowered: str) -> Routine | None:
+    days = [short for short, full in _DAYS.items() if re.search(rf"\b{full}s?\b|\b{short}s\b", lowered)]
+    time_of_day = next((t for t in ("morning", "afternoon", "evening", "night") if f"{t}s" in lowered or f"every {t}" in lowered), None)
+    return Routine(days=days, time_of_day=time_of_day) if days or time_of_day else None
+
+
+def heuristic_parse(
+    text: str, known: list[dict], known_places: list[str] = (), now: datetime | None = None
+) -> Parsed:
     lowered = text.lower()
     intent = "ask" if text.rstrip().endswith("?") or lowered.startswith(_ASK_STARTS) else "log"
 
+    # Standing ties first ("works at Northwind"), so their places aren't mistaken for where you met.
+    links: list[PlaceLink] = []
+    linked_spans: list[tuple[int, int]] = []
+    for relation_type, pattern in _LINK_RES:
+        for m in pattern.finditer(text):
+            linked_spans.append(m.span())
+            name = m.group(1).strip()
+            category = categorize(name.split())
+            if category == "other" and relation_type == "LIVES_IN":
+                category = "area"
+            links.append(PlaceLink(
+                place=name, category=category, relation_type=relation_type,
+                routine=_routine(lowered) if relation_type == "FREQUENTS" else None, notes=None,
+            ))
+
     place = None
-    if m := _PLACE_RE.search(text):
-        place = m.group(1).strip()
-    else:
+    for m in _PLACE_RE.finditer(text):
+        if not any(a <= m.start() < b for a, b in linked_spans):
+            place = m.group(1).strip()
+            break
+    if not place:
         place = next((p for p in known_places if p.lower() in lowered), None)
     place_words = set(place.split()) if place else set()
+    place_words |= {w for link in links for w in link.place.split()}
 
     names: list[str] = []
     for person in known:  # known names match in any case — texts are often lowercase
@@ -241,10 +364,15 @@ def heuristic_parse(text: str, known: list[dict], known_places: list[str] = ()) 
             relation=relation if i == 0 else None,
             circle="family" if role in _FAMILY and i == 0 else "acquaintance",
             facts=[],
+            places=links if i == 0 else [],  # "he lives in…" almost always means the main person
         )
         for i, n in enumerate(names[:4])
     ]
     summary = " ".join(text.split())
     if len(summary) > 90:
         summary = summary[:87].rstrip() + "…"
-    return Parsed(intent=intent, people=people, place=place, summary=summary, follow_ups=[])
+    return Parsed(
+        intent=intent, people=people, place=place,
+        place_category=categorize(place.split()) if place else None,
+        occurred_at=_when(lowered, now), summary=summary, follow_ups=[],
+    )

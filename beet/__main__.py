@@ -1,8 +1,13 @@
-"""`python -m beet` — start the server and print a one-click sign-in link."""
+"""`python -m beet` starts the server and prints a one-click sign-in link.
+
+`python -m beet geocode` resolves coordinates for any place still missing them
+(for example, places carried over from before the places graph existed).
+"""
 
 from __future__ import annotations
 
 import logging
+import sys
 
 import uvicorn
 
@@ -11,8 +16,21 @@ from .config import load_settings
 from .demo import seed_demo
 
 
+def geocode() -> None:
+    app = create_app(load_settings())
+    resolver = app.state.brain.places
+    if resolver.geocoder is None:
+        sys.exit("Geocoding is off (BEET_GEOCODER=off).")
+    pending = len(resolver.store.places(geocoded=False))
+    print(f"Geocoding {pending} place(s)…", flush=True)
+    print(f"Resolved {resolver.backfill()} of {pending}.", flush=True)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(name)s  %(message)s")
+    if sys.argv[1:] == ["geocode"]:
+        return geocode()
+
     settings = load_settings()
     app = create_app(settings)
     if settings.demo:
@@ -25,6 +43,7 @@ def main() -> None:
         f"     Open: {link}\n"
         f"     Claude: {'on' if settings.ai_enabled else 'off (set ANTHROPIC_API_KEY in .env)'}"
         f" · SMS: {'on' if settings.sms_enabled else 'off'}"
+        f" · Geocoding: {'off' if settings.geocoder == 'off' or settings.demo else 'on'}"
         f" · Data: {settings.db_path}\n",
         flush=True,
     )

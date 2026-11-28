@@ -24,6 +24,18 @@ class Settings:
     port: int
     demo: bool
     hosted: bool  # running on a server rather than your own computer
+    # Geocoding: "nominatim" (default, no key) or "off". Keyed providers join as fallbacks.
+    geocoder: str = "nominatim"
+    nominatim_url: str | None = None
+    geocode_contact: str | None = None
+    mapbox_token: str | None = None
+    google_places_key: str | None = None
+    home: tuple[float, float] | None = None  # bias point for ambiguous place names
+
+    @property
+    def user_agent(self) -> str:
+        contact = f"; {self.geocode_contact}" if self.geocode_contact else ""
+        return f"Beet/0.2 (+https://github.com/acrooot/beet{contact})"
 
     @property
     def db_path(self) -> Path:
@@ -74,4 +86,19 @@ def load_settings() -> Settings:
         port=int(env.get("BEET_PORT", "8000")),
         demo=env.get("BEET_DEMO") == "1",
         hosted=bool(env.get("FLY_APP_NAME")),
+        geocoder=env.get("BEET_GEOCODER", "nominatim").lower(),
+        nominatim_url=env.get("BEET_NOMINATIM_URL") or None,
+        geocode_contact=env.get("BEET_GEOCODE_CONTACT") or None,
+        mapbox_token=env.get("BEET_MAPBOX_TOKEN") or None,
+        google_places_key=env.get("BEET_GOOGLE_PLACES_KEY") or None,
+        home=_parse_point(env.get("BEET_HOME")),
     )
+
+
+def _parse_point(raw: str | None) -> tuple[float, float] | None:
+    """"33.15,-117.35" → (33.15, -117.35); anything malformed is ignored."""
+    try:
+        lat, lng = (float(x) for x in (raw or "").split(","))
+    except ValueError:
+        return None
+    return (lat, lng) if -90 <= lat <= 90 and -180 <= lng <= 180 else None

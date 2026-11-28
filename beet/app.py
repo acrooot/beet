@@ -7,18 +7,21 @@ import hashlib
 import hmac
 import logging
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .brain import Brain, ago, rhythm_days, stage
 from .config import Settings, load_settings, normalize_phone
+from .geocode import Geocoder, build_geocoder
 from .parse import ClaudeReader
+from .places import DEDUPE_RADIUS_KM, PlaceResolver
+from .proximity import rank as proximity_rank
 from .store import Store
 
 log = logging.getLogger("beet.app")
@@ -50,12 +53,18 @@ class TokenIn(BaseModel):
     token: str
 
 
-def create_app(settings: Settings | None = None, reader: ClaudeReader | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, reader: ClaudeReader | None = None, geocoder: Geocoder | None = None
+) -> FastAPI:
     settings = settings or load_settings()
     store = Store(settings.db_path)
     if reader is None and settings.ai_enabled:
         reader = ClaudeReader(settings.model)
-    brain = Brain(store, settings.tz, reader)
+    if geocoder is None and not settings.demo:
+        geocoder = build_geocoder(settings.geocoder, settings.user_agent, settings.nominatim_url,
+                                  settings.mapbox_token, settings.google_places_key)
+    resolver = PlaceResolver(store, geocoder, settings.home)
+    brain = Brain(store, settings.tz, reader, resolver)
 
     app = FastAPI(title="Beet", docs_url=None, redoc_url=None)
     app.state.brain = brain
@@ -158,6 +167,7 @@ def create_app(settings: Settings | None = None, reader: ClaudeReader | None = N
             "facts": store.facts(person_id),
             "follow_ups": store.follow_ups(person_id),
             "timeline": store.moments(limit=100, person_id=person_id),
+            "places": store.person_places(person_id),
             "rhythm_days": round(usual) if usual else None,
         }
 
@@ -180,6 +190,51 @@ def create_app(settings: Settings | None = None, reader: ClaudeReader | None = N
     def follow_up_done(follow_up_id: int) -> dict:
         store.complete_follow_up(follow_up_id)
         return {"ok": True}
+
+    # ── places & proximity ───────────────────────────────────────────
+
+    @app.get("/api/places", dependencies=[Depends(authorized)])
+    def list_places() -> dict:
+        return {"places": store.places()}
+
+    @app.get("/api/proximity", dependencies=[Depends(authorized)])
+    def proximity(
+        lat: float | None = Query(None, ge=-90, le=90),
+        lng: float | None = Query(None, ge=-180, le=180),
+        place_id: int | None = Query(None, ge=1),
+        radius_km: float | None = Query(None, gt=0, le=500),
+    ) -> dict:
+        """People connected to an area, ranked by recency and frequency of ties there.
+
+        Center on coordinates (`lat` + `lng`, default radius 5 km) or on a known place
+        (`place_id`, default radius 100 m: that spot). A place never geocoded matches only itself.
+        """
+        radius_km = radius_km or (DEDUPE_RADIUS_KM if place_id is not None else 5.0)
+        anchor = None
+        if place_id is not None:
+            anchor = store.place(place_id)
+            if not anchor:
+                raise HTTPException(404, "No such place")
+            lat, lng = anchor["latitude"], anchor["longitude"]
+        elif lat is None or lng is None:
+            raise HTTPException(422, "Give lat and lng, or a place_id")
+
+        if lat is None:  # an ungeocoded anchor: just that place
+            nearby = [{**anchor, "distance_km": None}]
+        else:
+            nearby = store.places_within(lat, lng, radius_km)
+            if anchor and not any(p["id"] == anchor["id"] for p in nearby):
+                nearby.insert(0, {**anchor, "distance_km": 0.0})
+        by_id = {p["id"]: p for p in nearby}
+        people = proximity_rank(store.edges_at(list(by_id)), by_id, datetime.now(timezone.utc))
+        for p in people:
+            p["emoji"] = stage(p["moments"], p["circle"])[0]
+        return {
+            "center": {"lat": lat, "lng": lng, "place_id": place_id},
+            "radius_km": radius_km,
+            "places": nearby,
+            "people": people,
+        }
 
     # ── SMS (Twilio) ─────────────────────────────────────────────────
 

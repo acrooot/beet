@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from statistics import median
 
 from .parse import ClaudeReader, Parsed, Unavailable, heuristic_parse
+from .places import PlaceResolver
 from .store import Store
 
 log = logging.getLogger("beet.brain")
@@ -100,10 +101,13 @@ def rhythm_days(times: list[str]) -> float | None:
 
 
 class Brain:
-    def __init__(self, store: Store, tz: tzinfo, reader: ClaudeReader | None = None):
+    def __init__(
+        self, store: Store, tz: tzinfo, reader: ClaudeReader | None = None, places: PlaceResolver | None = None
+    ):
         self.store = store
         self.tz = tz
         self.reader = reader
+        self.places = places or PlaceResolver(store)
 
     def now(self) -> datetime:
         return datetime.now(self.tz)
@@ -171,11 +175,24 @@ class Brain:
         known = self.store.people()
         if self.reader:
             try:
-                return self.reader.parse(text, known, self.now().date())
+                return self.reader.parse(text, known, self.now())
             except Unavailable:
                 pass
-        places = sorted({m["place"] for m in self.store.moments(limit=200) if m["place"]})
-        return heuristic_parse(text, known, places)
+        places = [p["name"] for p in self.store.places()]
+        return heuristic_parse(text, known, places, self.now())
+
+    def _occurred_at(self, hint: str | None, now: datetime) -> datetime:
+        """When the note says it happened, if that's believable; otherwise now."""
+        if not hint:
+            return now
+        try:
+            when = datetime.fromisoformat(hint)
+        except ValueError:
+            return now
+        when = when.replace(tzinfo=self.tz) if when.tzinfo is None else when.astimezone(self.tz)
+        if when > now + timedelta(minutes=5) or when < now - timedelta(days=3650):
+            return now
+        return when
 
     def handle(self, text: str, source: str) -> Reply:
         text = " ".join(text.split())
@@ -198,12 +215,19 @@ class Brain:
 
     def _log(self, raw: str, parsed: Parsed, source: str) -> Reply:
         now = self.now()
+        occurred = self._occurred_at(parsed.occurred_at, now).astimezone(timezone.utc).isoformat(timespec="seconds")
+        # Resolve places first: geocoding may touch the network, which must never hold a DB lock.
+        place_id = self.places.resolve(parsed.place, parsed.place_category) if parsed.place else None
+        linked = {
+            id(link): self.places.resolve(link.place, link.category)
+            for mention in parsed.people for link in mention.places
+        }
         new_names: dict[str, str | None] = {}
         person_ids: list[int] = []
         with self.store.tx() as db:
             moment_id = db.execute(
-                "INSERT INTO moments (raw, summary, place, occurred_at, source) VALUES (?, ?, ?, ?, ?)",
-                (raw, parsed.summary or raw, parsed.place, now.astimezone(timezone.utc).isoformat(timespec="seconds"), source),
+                "INSERT INTO moments (raw, summary, place, place_id, occurred_at, source) VALUES (?, ?, ?, ?, ?, ?)",
+                (raw, parsed.summary or raw, parsed.place, place_id, occurred, source),
             ).lastrowid
             ids_by_name: dict[str, int] = {}
             for mention in parsed.people:
@@ -224,6 +248,12 @@ class Brain:
                     continue
                 person_ids.append(pid)
                 db.execute("INSERT INTO moment_people (moment_id, person_id) VALUES (?, ?)", (moment_id, pid))
+                if place_id:
+                    self.store.add_edge(db, pid, place_id, "MET_AT", occurred, moment_id)
+                for link in mention.places:
+                    routine = link.routine.model_dump_json() if link.routine else None
+                    self.store.add_edge(db, pid, linked[id(link)], link.relation_type, occurred, moment_id,
+                                        routine, link.notes)
                 for fact in mention.facts:
                     db.execute(
                         "INSERT INTO facts (person_id, moment_id, text, created_at) VALUES (?, ?, ?, ?)",

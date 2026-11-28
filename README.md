@@ -111,10 +111,110 @@ flowchart LR
 - **Interface** (`beet/static/index.html`): one HTML file with no build step. It follows the
   system's light/dark setting and works with the keyboard (`/` to write, `Esc` to go back).
 
+## Places: the spatiotemporal graph
+
+Places are first-class nodes, and every tie between a person and a place is a typed,
+timestamped edge. "Met Alex at Mantra Sukha Tea Lounge at 9am, he lives in Encinitas"
+becomes:
+
+```
+(Alex) ─MET_AT @ 09:00─▶ (Mantra Sukha Tea Lounge · cafe)
+(Alex) ─LIVES_IN──────▶ (Encinitas · area)
+```
+
+### Schema
+
+| Table | Columns | Notes |
+|---|---|---|
+| `places` | `id`, `name`, `formatted_address`, `latitude`, `longitude`, `category`, `external_place_id` | `name` is what *you* call it; the geocoder supplies the address and coordinates. `external_place_id` is provider-prefixed (`osm:node/123`, `mapbox:…`, `google:…`) and unique. |
+| `person_places` | `person_id`, `place_id`, `moment_id`, `relation_type`, `occurred_at`, `routine_window`, `notes`, `visibility` | `MET_AT` edges accumulate, one per encounter. `LIVES_IN`, `FREQUENTS` and `WORKED_AT` are kept once per person and place, and refreshed when mentioned again. |
+| `places_rtree` | R*Tree over `places` | Kept in sync by triggers. Falls back to a `(latitude, longitude)` B-tree if SQLite lacks R*Tree. |
+
+- `category` is one of `gym`, `cafe`, `restaurant`, `bar`, `campus`, `office`, `park`, `event`, `home`, `shop`, `area` or `other`.
+- `routine_window` is JSON such as `{"days": ["mon", "wed"], "time_of_day": "morning"}`.
+- `visibility` (`PRIVATE` by default, `MUTUAL`, `PUBLIC`) is recorded for future sharing
+  features. Today nothing leaves your instance, whatever the value.
+
+Edges cascade: forgetting a person removes their edges, and `undo` removes the edges its
+moment created. The migration to schema v2 is automatic and idempotent: existing
+free-text places become `places` rows, and each person at each moment gets a `MET_AT` edge.
+
+### From a note to the graph
+
+1. **Extract** (`beet/parse.py`). Claude's structured output adds `place`, `place_category`,
+   `occurred_at` ("at 9am" or "yesterday" becomes a local timestamp) and, per person,
+   `places[]` with `relation_type`, `category` and an optional `routine`. The offline parser
+   recognizes the same shapes ("lives in X", "works at X", "climbs at X on Tuesdays").
+2. **Resolve** (`beet/places.py`), cheapest first:
+   - A place you've already named this way is reused, with no network call.
+   - A geocoder hit with a known `external_place_id` is the same place.
+   - An existing place **within 100 m with a similar name** is reused. A distinctive word must
+     be shared, so a taco stand next to your gym stays separate.
+   - Otherwise a new place is created. If geocoding fails, it's kept by name, and
+     `python -m beet geocode` fills in coordinates later.
+3. **Write** (`beet/brain.py`). Places are resolved *before* the database transaction, so a
+   slow geocoder never holds a lock. Then the moment and its edges are written in one transaction.
+
+### Geocoding
+
+| Setting | Default | |
+|---|---|---|
+| `BEET_GEOCODER` | `nominatim` | `off` disables all lookups |
+| `BEET_GEOCODE_CONTACT` | — | Your email, added to the User-Agent as OSM's usage policy asks |
+| `BEET_NOMINATIM_URL` | public OSM | Point at a self-hosted Nominatim |
+| `BEET_MAPBOX_TOKEN` | — | Mapbox Geocoding v6, used when Nominatim finds nothing or fails |
+| `BEET_GOOGLE_PLACES_KEY` | — | Google Places Text Search (New), tried after Mapbox |
+| `BEET_HOME` | — | `lat,lng` to bias ambiguous names; otherwise the middle of your known places |
+
+Only the **place name** (and a bias point) is sent to a provider: never your note, never a
+person. Nominatim calls are throttled to one per second. Results are best-effort: a provider
+may match a nearby business with a similar name, and your own name for the place is always kept.
+
+### Proximity API
+
+```http
+GET /api/proximity?lat=33.196&lng=-117.38&radius_km=5
+GET /api/proximity?place_id=12              # that spot (100 m), or add radius_km
+GET /api/places
+```
+
+```json
+{
+  "center": {"lat": 33.196, "lng": -117.38, "place_id": null},
+  "radius_km": 5,
+  "places": [{"id": 1, "name": "Oceanside Gym", "category": "gym", "distance_km": 0.048}],
+  "people": [{
+    "id": 5, "name": "John", "emoji": "🌱", "score": 1.0, "ties": 2, "days_since": 0.0,
+    "nearest_km": 0.048,
+    "places": [{"id": 1, "name": "Oceanside Gym", "relations": ["FREQUENTS", "MET_AT"],
+                "routine": {"days": ["mon", "wed"], "time_of_day": "morning"}, "distance_km": 0.048}]
+  }]
+}
+```
+
+People are ranked by `0.6 · recency + 0.4 · frequency` (`beet/proximity.py`). Recency is
+`exp(-days since their latest tie there / 30)`, and frequency is ties in the area, log-scaled
+against whoever has the most. The query runs in two passes: an R*Tree bounding box (which
+handles the poles and the antimeridian), then exact Haversine distance. In the app,
+**"Who's around here?"** in the footer asks for your location only when tapped.
+
+### Module map
+
+| Module | Responsibility |
+|---|---|
+| `beet/geo.py` | Haversine distance and bounding boxes. Pure, with no dependencies. |
+| `beet/geocode.py` | The `Geocoder` protocol, Nominatim/Mapbox/Google providers, `ChainGeocoder`, `categorize` |
+| `beet/places.py` | `PlaceResolver`: dedupe, enrich, backfill |
+| `beet/store.py` | Schema, migrations, place and edge queries, `places_within` |
+| `beet/proximity.py` | Ranking. A pure function over edges, easy to tune and test. |
+
+To add a provider, implement `lookup(query, near) -> GeoResult | None` and append it in
+`build_geocoder`.
+
 ## Development
 
 ```bash
-make test     # 16 tests: parsing, memory, undo/forget, nudges, auth, SMS signatures
+make test     # 32 tests: parsing, memory, nudges, auth, SMS, geometry, migration, geocoding, proximity
 make demo     # sample garden on :8001 with separate data (for screenshots)
 ```
 
