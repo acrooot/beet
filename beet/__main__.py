@@ -35,14 +35,17 @@ def main() -> None:
     app = create_app(settings)
     if settings.demo:
         seed_demo(app.state.brain)
+    reader = app.state.brain.reader
+    reader_label = f"{type(reader).__name__.removesuffix('Reader').lower()} ({reader.model})" if reader else \
+        "offline rules (set ANTHROPIC_API_KEY or BEET_OLLAMA_MODEL for a model)"
 
     # The key rides in the URL fragment, which browsers never send to a server or tunnel.
     link = f"http://localhost:{settings.port}/#key={settings.token}"
     print(
         "\n  🌱 Beet is listening.\n"
         f"     Open: {link}\n"
-        f"     Claude: {'on' if settings.ai_enabled else 'off (set ANTHROPIC_API_KEY in .env)'}"
-        f" · SMS: {'on' if settings.sms_enabled else 'off'}"
+        f"     Reader: {reader_label}\n"
+        f"     SMS: {'on' if settings.sms_enabled else 'off'}"
         f" · Geocoding: {'off' if settings.geocoder == 'off' or settings.demo else 'on'}"
         f" · Data: {settings.db_path}\n",
         flush=True,

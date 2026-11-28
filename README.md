@@ -211,10 +211,72 @@ handles the poles and the antimeridian), then exact Haversine distance. In the a
 To add a provider, implement `lookup(query, near) -> GeoResult | None` and append it in
 `build_geocoder`.
 
+## Who reads your notes, and how well
+
+Beet can read notes three ways, and falls back to the offline rules whenever a model is
+unavailable, so a note is never lost:
+
+| Reader | Cost | Where notes go | Set with |
+|---|---|---|---|
+| Offline rules | free | nowhere | default |
+| Local model via [Ollama](https://ollama.com) | free | stays on your machine | `BEET_OLLAMA_MODEL=qwen2.5:3b` |
+| Claude | per note | Anthropic | `ANTHROPIC_API_KEY` (and optional `BEET_MODEL`) |
+
+`BEET_READER` (`auto`, `offline`, `ollama`, `claude`) forces a choice. `make local` runs
+Beet with Qwen 2.5 3B on your Mac.
+
+### The evaluation
+
+`evals/notes.jsonl` holds 40 realistic notes (lowercase texts, initials, groups, family,
+"works at" and "lives in", routines, times, questions, notes with nobody in them), each
+with what a careful human would extract. `python -m beet.evaluate` scores a reader on:
+- whether it's a question,
+- people (precision, recall, F1),
+- where the moment happened,
+- standing ties,
+- time,
+- circle,
+- the share of notes that come out **fully correct**.
+
+Every case runs against the same fixed "now", so results are comparable. Each run is saved
+in `evals/results/`.
+
+```bash
+make eval          # offline rules
+make eval-local    # a local model (BEET_OLLAMA_MODEL, default qwen2.5:3b)
+python -m beet.evaluate --reader claude --model claude-haiku-5-5
+```
+
+### Results so far (Apple M3, 8 GB)
+
+| Reader | Fully correct | People F1 | Place | Ties F1 | Time | Mean speed |
+|---|---|---|---|---|---|---|
+| Offline rules | 70.0% | 93.5% | 83.3% | 80.0% | 100% | instant |
+| Qwen 2.5 3B, first prompt | 2.5% | 99.0% | 62.2% | 6.5% | 100% | 6.9 s |
+| + placeholder examples & tighter schema | 10.0% | 100% | 67.6% | 17.5% | 100% | 8.8 s |
+| **+ grounding check** | **82.5%** | **100%** | **85.2%** | 66.7% | 100% | 9.2 s |
+
+What each step fixed:
+1. **The first prompt** contained real example names ("Carlsbad Coffee Shop"), and the
+   small model copied them into unrelated notes. It also restated where you met as a
+   standing tie.
+2. **Placeholders** (`<place>`) stopped the copying. Removing `MET_AT` from the ties schema
+   made that duplicate impossible to express. But the model still filled the ties list,
+   relabeling the meeting place as "frequents".
+3. **Grounding** (`beet/parse.py → ground`) is a deterministic check applied to every model's
+   output. A person or place must be named in the note. A tie needs its cue word ("lives",
+   "works", "goes to", "every…"). Calls ("zoom", "facetime") aren't places. A follow-up must
+   rest on something the note says. "My friends" can raise someone to friend but never
+   lower anyone. Grounding only ever removes; it never invents.
+
+Caveats: 40 notes is a small set, and it was used for tuning, so these numbers are
+optimistic. The next step is a held-out set of real notes. Facts and follow-ups aren't
+scored yet. Claude hasn't been measured here; with an API key, one command adds its row.
+
 ## Development
 
 ```bash
-make test     # 32 tests: parsing, memory, nudges, auth, SMS, geometry, migration, geocoding, proximity
+make test     # 42 tests: parsing, grounding, memory, nudges, auth, SMS, geometry, migration, geocoding, proximity, eval scoring
 make demo     # sample garden on :8001 with separate data (for screenshots)
 ```
 
@@ -222,6 +284,8 @@ The earlier single-file React prototype lives in `prototype/`.
 
 ## Next steps
 
-- **An extraction eval:** a labeled set of real-style notes, scored on names, facts and
-  dates, to measure prompt and model changes instead of guessing.
+- **A held-out eval set** of real notes, plus scoring for facts and follow-ups.
+- **Fine-tuning:** LoRA on the 3B model with MLX, measured against the same eval.
+- **The local model from anywhere:** let Fly reach a Mac's Ollama over Tailscale, falling
+  back to offline rules when the Mac sleeps.
 - **Morning texts:** once A2P registration clears, send the day's nudge proactively.

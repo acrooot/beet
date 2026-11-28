@@ -68,6 +68,17 @@ def test_heuristic_ignores_months_and_named_things():
     assert p.place == "Oceanside Gym"
 
 
+def test_heuristic_reads_a_real_first_note():
+    note = ("I met with my friends Joseph, EJ, and Mateo. We played tennis together! Joseph goes to ASU, "
+            "I picked him up on the way to Tennis and we drove there together.")
+    p = heuristic_parse(note, known=[])
+    assert [m.name for m in p.people] == ["Joseph", "EJ", "Mateo"]  # initials count; a sport doesn't
+    assert {m.circle for m in p.people} == {"friend"}
+    joseph = p.people[0]
+    assert [(link.place, link.relation_type) for link in joseph.places] == [("ASU", "FREQUENTS")]
+    assert p.summary == note  # the whole note, not a truncated one
+
+
 def test_heuristic_detects_questions():
     assert heuristic_parse("what's new with Devin?", known=[]).intent == "ask"
     assert heuristic_parse("remind me about Tara", known=[]).intent == "ask"

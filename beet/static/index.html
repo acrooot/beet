@@ -547,7 +547,7 @@
     const where = c.hosted ? "your own private server, behind your key" : "your own computer";
     $("#foot").innerHTML = `
       <div class="links mono"><button class="quiet-action" data-around="1">who's around here</button>${c.sms && c.sms_number ? `<span>text ${esc(c.sms_number)}</span>` : ""}</div>
-      <div>Private to you: everything lives in one file on ${where}.${c.ai ? " Claude reads each note to understand it." : ""}</div>`;
+      <div>Private to you: everything lives in one file on ${where}.${c.ai ? " Claude reads each note to understand it." : c.local_model ? " A model on your own hardware reads each note; nothing leaves it." : ""}</div>`;
   }
 
   // ── sign-in & boot ──────────────────────────────────────────────────

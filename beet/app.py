@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from .brain import Brain, ago, rhythm_days, stage
 from .config import Settings, load_settings, normalize_phone
 from .geocode import Geocoder, build_geocoder
-from .parse import ClaudeReader
+from .parse import ClaudeReader, OllamaReader
 from .places import DEDUPE_RADIUS_KM, PlaceResolver
 from .proximity import rank as proximity_rank
 from .store import Store
@@ -53,13 +53,24 @@ class TokenIn(BaseModel):
     token: str
 
 
+def choose_reader(settings: Settings) -> ClaudeReader | OllamaReader | None:
+    """Pick the note reader. None means the offline reader, which is also every reader's fallback."""
+    use_claude = settings.reader == "claude" or (settings.reader == "auto" and settings.ai_enabled)
+    use_ollama = settings.reader == "ollama" or (settings.reader == "auto" and not use_claude and settings.ollama_model)
+    if use_claude and settings.ai_enabled:
+        return ClaudeReader(settings.model)
+    if use_ollama:
+        return OllamaReader(settings.ollama_model or "qwen2.5:3b", settings.ollama_url)
+    return None
+
+
 def create_app(
     settings: Settings | None = None, reader: ClaudeReader | None = None, geocoder: Geocoder | None = None
 ) -> FastAPI:
     settings = settings or load_settings()
     store = Store(settings.db_path)
-    if reader is None and settings.ai_enabled:
-        reader = ClaudeReader(settings.model)
+    if reader is None:
+        reader = choose_reader(settings)
     if geocoder is None and not settings.demo:
         geocoder = build_geocoder(settings.geocoder, settings.user_agent, settings.nominatim_url,
                                   settings.mapbox_token, settings.google_places_key)
@@ -141,7 +152,8 @@ def create_app(
                             "done_label": "Done" if n.follow_up_id else "Reached out"},
             "people": [person_view(p, now) for p in store.people()],
             "moments": store.moments(limit=40),
-            "channels": {"ai": brain.reader is not None, "sms": settings.sms_enabled,
+            "channels": {"ai": isinstance(brain.reader, ClaudeReader), "sms": settings.sms_enabled,
+                         "local_model": brain.reader.model if isinstance(brain.reader, OllamaReader) else None,
                          "sms_number": settings.sms_number, "hosted": settings.hosted},
         }
 

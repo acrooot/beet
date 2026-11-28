@@ -7,8 +7,11 @@ never loses what you wrote.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta
 from typing import Literal, Optional
 
@@ -77,16 +80,21 @@ You are the memory of Beet, a personal app that helps one person remember the pe
 their life with care. Beet is a garden, not a CRM: people are never leads or contacts.
 
 The user sends short, informal notes, often typed quickly on a phone, in lowercase, with \
-abbreviations ("coffee w devin", "ran into tara @ the gym"). Turn each note into structured memory.
+abbreviations ("coffee w <name>", "ran into <name> @ the gym"). Turn each note into structured memory.
 
-intent: "ask" if the user is asking Beet to recall something (a question, "remind me \
-about…", "who was…"); otherwise "log".
+Use only what this note says. Every person and place you return must be named in the note \
+itself; the examples below use <placeholders>, never copy them, and never fill in a place \
+the note doesn't mention.
+
+intent: "ask" only if the user is asking Beet to recall something: a question, usually \
+ending in "?", or "remind me…" / "tell me…". A note about something that happened is \
+always "log", even if it mentions talking to someone.
 
 people: everyone the user actually spent time with or meaningfully mentioned. Never the \
 user themself. Capitalize names properly. If a name matches someone in the known-people \
 list, reuse that exact spelling. For "ask" notes, list the people the question is about.
 - relation: a short phrase describing who they are to the user or what they do, only if \
-the note says so ("sister", "owner of Oceanside Gym", "Devin's coworker"); otherwise null. \
+the note says so ("sister", "owner of <gym>", "<name>'s coworker"); otherwise null. \
 For a known person, null unless the note gives new information.
 - circle: family, close (close friend or partner), friend, or acquaintance. Default to \
 acquaintance for someone new unless the note says otherwise.
@@ -95,14 +103,15 @@ events, preferences, what they're working through. Short phrases written about t
 ("training for a marathon", "just adopted a puppy named Miso"). Record only what the note \
 states. Never infer sensitive traits or add judgments.
 
-- places: standing ties between this person and a place that the note states, beyond \
-where you met today: LIVES_IN ("lives in Encinitas"), WORKED_AT ("works at Northwind", \
-"used to work at Qualcomm"), FREQUENTS ("climbs at Mesa Rim most Tuesdays"). Give the \
-place as a proper name, its category, and a routine (days, time_of_day) only when the note \
-says when they're usually there. notes: a short phrase of context, or null. Empty if none.
+- places: usually empty. Only standing ties the note states outright, in words like \
+"lives in <town>" (LIVES_IN), "works at <company>" or "used to work at <company>" \
+(WORKED_AT), "goes to <school>" or "climbs at <gym> every Tuesday" (FREQUENTS). Where you \
+were together today is never a tie: that belongs in place, not here. Give the place as \
+named, its category, and a routine (days, time_of_day) only when the note says when \
+they're usually there. notes: a short phrase of context, or null.
 
-place: where this moment happened, as a proper name ("Carlsbad Coffee Shop"), or null. \
-Everyone in the note is linked to it as MET_AT; don't repeat it in their places.
+place: where this moment happened, as the note names it, or null when the note doesn't \
+name one ("texted", "called" and "at his place" have no place).
 
 place_category: what kind of place that is: gym, cafe, restaurant, bar, campus, office, \
 park, event, home, shop, area (a city or neighborhood), or other. Null when place is null.
@@ -112,11 +121,11 @@ if the note says ("at 9am", "yesterday evening", "last Saturday"). Resolve it ag
 current date and time. Null when the note doesn't say, which means just now.
 
 summary: the moment in at most 12 words, in the user's voice, using the people's names \
-("Coffee with Devin at Carlsbad Coffee Shop"). For "ask" notes, restate the question.
+("Coffee with <name> at <place>"). For "ask" notes, restate the question.
 
 follow_ups: anything worth bringing up later: birthdays, events, promises, things to ask \
-about next time. text is a short phrase naming the person ("Maya's birthday", "Ask Devin \
-how the studio launch went"). due is an ISO date (YYYY-MM-DD) when the note implies one, \
+about next time. text is a short phrase naming the person ("<name>'s birthday", "Ask \
+<name> how the launch went"). due is an ISO date (YYYY-MM-DD) when the note implies one, \
 resolved against today's date; otherwise null.
 """
 
@@ -141,7 +150,8 @@ _PLACE_LINK = {
     "properties": {
         "place": {"type": "string"},
         "category": _CATEGORY,
-        "relation_type": {"type": "string", "enum": ["MET_AT", "LIVES_IN", "FREQUENTS", "WORKED_AT"]},
+        # MET_AT comes only from `place`; leaving it out here makes the duplicate unrepresentable.
+        "relation_type": {"type": "string", "enum": ["LIVES_IN", "FREQUENTS", "WORKED_AT"]},
         "routine": _ROUTINE,
         "notes": _STR_OR_NULL,
     },
@@ -194,6 +204,92 @@ sent as a text message.
 """
 
 
+def parse_request(text: str, known: list[dict], now: datetime) -> str:
+    """The user turn every model reader sends: the time, who you already know, and the note."""
+    roster = "\n".join(f"- {p['name']}" + (f" ({p['relation']})" if p.get("relation") else "") for p in known[:200])
+    return f"It is now {now:%A, %B %d, %Y, %H:%M}.\n\nKnown people:\n{roster or '(none yet)'}\n\nNote:\n{text}"
+
+
+def validate(raw: str, source: str) -> Parsed:
+    try:
+        return Parsed.model_validate_json(raw)
+    except ValidationError as e:
+        log.warning("%s returned unexpected JSON: %s", source, e)
+        raise Unavailable from e
+
+
+# ── Grounding: a model may only return what the note supports ───────────
+#
+# Small models fill every field they're given; even large ones occasionally embellish.
+# These checks are deterministic and model-agnostic. They never add information, they
+# only remove what the note doesn't back up (the one exception: "my friends" can raise
+# someone from acquaintance to friend, never lower anyone).
+
+_TIE_CUES = {
+    "LIVES_IN": r"\b(lives?|living|moved|home is|house in|apartment)\b",
+    "WORKED_AT": r"\b(works?|worked|working|job|interns?|interned|employed|boss)\b",
+    "FREQUENTS": r"\b(goes|go to|attends?|every|always|usually|often|regular|weekly|most (days|mornings|nights|weekends)|(mon|tues|wednes|thurs|fri|satur|sun)days)\b",
+}
+_NOT_PLACES = {"zoom", "facetime", "call", "phone", "text", "texted", "game", "next door", "his place",
+               "her place", "their place", "my place", "online", "discord", "slack"}
+
+
+def _supported(phrase: str | None, note: str) -> bool:
+    """Every meaningful word of `phrase` appears in the note (order may differ)."""
+    words = [w for w in re.findall(r"[a-z0-9]+", (phrase or "").lower().replace("'", "")) if w not in ("the", "a", "an", "s")]
+    text = note.lower().replace("'", "")
+    return bool(words) and all(re.search(rf"\b{re.escape(w)}", text) for w in words)
+
+
+def _real_place(phrase: str | None, note: str) -> bool:
+    if not phrase or "<" in phrase:
+        return False
+    key = " ".join(re.findall(r"[a-z0-9]+", phrase.lower().replace("'", "")))
+    key = key.removeprefix("the ")
+    return key not in _NOT_PLACES and not any(key.startswith(n + " ") for n in ("zoom", "facetime", "phone")) \
+        and _supported(phrase, note)
+
+
+def ground(parsed: Parsed, note: str, known: list[dict] = ()) -> Parsed:
+    lowered = note.lower()
+    known_names = {p["name"].lower() for p in known}
+    looks_like_question = note.rstrip().endswith("?") or bool(re.match(r"\s*(who|what|when|where|did|how|remind me|tell me)\b", lowered))
+    intent = parsed.intent if parsed.intent == "log" or looks_like_question else "log"
+
+    friends = re.search(r"\bmy (best |close |good )?friends?\b", lowered)
+    group_circle = ("close" if friends and friends.group(1) in ("best ", "close ") else "friend") if friends else None
+
+    people = []
+    for m in parsed.people:
+        first = m.name.split()[-1] if m.name.split()[0].lower().rstrip(".") in ("mr", "mrs", "ms", "dr", "professor", "prof") else m.name.split()[0]
+        if not (_supported(first, note) or m.name.lower() in known_names):
+            continue  # a name the note never mentions
+        links = [] if intent == "ask" else [
+            link for link in m.places
+            if link.relation_type != "MET_AT"
+            and _real_place(link.place, note)
+            and re.search(_TIE_CUES[link.relation_type], lowered)
+        ]
+        circle = group_circle if group_circle and m.circle == "acquaintance" else m.circle
+        people.append(m.model_copy(update={"places": links, "circle": circle}))
+
+    place = parsed.place if _real_place(parsed.place, note) else None
+
+    # A follow-up must rest on something the note says ("studio" → "ask how the studio launch
+    # went"), not just a person's name: "Joseph's birthday" from a note about tennis is invented.
+    names = {w.lower() for p in people for w in p.name.split()}
+    filler = {"ask", "about", "next", "time", "their", "they", "them", "with", "from", "this", "that", "went", "going"}
+    def grounded(text: str) -> bool:
+        words = [w for w in re.findall(r"[a-z]+", text.lower().replace("'s", "")) if len(w) > 3 and w not in names | filler]
+        return any(re.search(rf"\b{w[:5]}", lowered) for w in words)
+    follow_ups = [] if intent == "ask" else [f for f in parsed.follow_ups if grounded(f.text)]
+
+    return parsed.model_copy(update={
+        "intent": intent, "people": people, "place": place,
+        "place_category": parsed.place_category if place else None, "follow_ups": follow_ups,
+    })
+
+
 class ClaudeReader:
     """Calls Claude with a tight timeout, so a text message still gets a timely reply."""
 
@@ -220,26 +316,12 @@ class ClaudeReader:
         return next((b.text for b in response.content if b.type == "text"), "")
 
     def parse(self, text: str, known: list[dict], now: datetime) -> Parsed:
-        roster = "\n".join(
-            f"- {p['name']}" + (f" ({p['relation']})" if p.get("relation") else "") for p in known[:200]
-        )
         raw = self._create(
             system=SYSTEM_PROMPT,
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"It is now {now:%A, %B %d, %Y, %H:%M}.\n\n"
-                    f"Known people:\n{roster or '(none yet)'}\n\n"
-                    f"Note:\n{text}",
-                }
-            ],
+            messages=[{"role": "user", "content": parse_request(text, known, now)}],
         )
-        try:
-            return Parsed.model_validate_json(raw)
-        except ValidationError as e:
-            log.warning("Claude returned unexpected JSON: %s", e)
-            raise Unavailable from e
+        return ground(validate(raw, "Claude"), text, known)
 
     def answer(self, question: str, notes: str) -> str:
         return self._create(
@@ -247,6 +329,47 @@ class ClaudeReader:
             output_config={"effort": "low"},
             messages=[{"role": "user", "content": f"My notes:\n{notes}\n\nQuestion: {question}"}],
         ).strip()
+
+
+# ── A local model (Ollama) ──────────────────────────────────────────────
+
+class OllamaReader:
+    """A model on your own hardware, served by Ollama (https://ollama.com).
+
+    Same prompt and schema as Claude; Ollama constrains generation to the JSON schema, so
+    even a small model returns well-formed output. Notes never leave the machine.
+    """
+
+    def __init__(self, model: str, url: str = "http://localhost:11434", timeout: float = 12.0):
+        self.model = model
+        self.url = url.rstrip("/")
+        self.timeout = timeout
+
+    def _chat(self, system: str, user: str, schema: dict | None = None) -> str:
+        body: dict = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "stream": False,
+            "options": {"temperature": 0},
+            "keep_alive": "30m",  # stay loaded between notes; first call after idle pays the load
+        }
+        if schema:
+            body["format"] = schema
+        req = urllib.request.Request(f"{self.url}/api/chat", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 — your own server
+                return json.load(resp)["message"]["content"]
+        except (urllib.error.URLError, TimeoutError, OSError, KeyError, ValueError) as e:
+            log.warning("Ollama unavailable: %s", e)
+            raise Unavailable from e
+
+    def parse(self, text: str, known: list[dict], now: datetime) -> Parsed:
+        raw = self._chat(SYSTEM_PROMPT, parse_request(text, known, now), OUTPUT_SCHEMA)
+        return ground(validate(raw, "Ollama"), text, known)
+
+    def answer(self, question: str, notes: str) -> str:
+        return self._chat(ANSWER_PROMPT, f"My notes:\n{notes}\n\nQuestion: {question}").strip()
 
 
 # ── Heuristic fallback ──────────────────────────────────────────────────
@@ -257,8 +380,13 @@ _STOP = set(
     At On In Into Spoke Called Texted Monday Tuesday Wednesday Thursday Friday Saturday Sunday New Quick
     Great Finally Got Introduced Went Hung Played We She He They Her His Their Who What When Where Did
     Tell Remind How Is Was Were Ask Asked Also Then Later Hi Hey Ok Okay January February March April
-    May June July August September October November December Christmas Thanksgiving Easter""".split()
+    May June July August September October November December Christmas Thanksgiving Easter
+    Tennis Pickleball Soccer Basketball Football Baseball Volleyball Golf Hockey Rugby Cricket Lacrosse
+    Yoga Pilates Crossfit Spin Gym Run Running Hike Hiking Swim Swimming Climbing Bouldering Surfing Skiing
+    Practice Class School Work Church Temple Mosque Mass Campus Office Home Brunch Practice Rehearsal""".split()
 )
+# Short all-caps names ("EJ", "AJ") only count inside a list of people, never as acronyms elsewhere.
+_INITIALS_RE = re.compile(r"(?:,|&|\band\b|\bwith\b|\bfriends?\b)\s+([A-Z]{2,3})\b")
 # A capitalized word right after these is a thing or a place ("the Carlsbad half", "in Encinitas").
 _NOT_A_PERSON_AFTER = ("the", "in", "on", "from", "near", "around", "to the")
 _ROLES = (
@@ -338,10 +466,15 @@ def heuristic_parse(
     place_words = set(place.split()) if place else set()
     place_words |= {w for link in links for w in link.place.split()}
 
-    names: list[str] = []
+    found: list[tuple[int, str]] = []  # (position in the note, name), so order follows the note
+
+    def add(pos: int, name: str) -> None:
+        if name and not any(name.lower() == n.lower() for _, n in found):
+            found.append((pos, name))
+
     for person in known:  # known names match in any case — texts are often lowercase
-        if re.search(rf"\b{re.escape(person['name'].lower())}\b", lowered):
-            names.append(person["name"])
+        if m := re.search(rf"\b{re.escape(person['name'].lower())}\b", lowered):
+            add(m.start(), person["name"])
     for m in _NAME_RE.finditer(text):
         words = [w.removesuffix("'s").removesuffix("’s") for w in m.group(0).split()]
         starts_sentence = m.start() == 0 or text[: m.start()].rstrip().endswith((".", "!", "?"))
@@ -349,28 +482,43 @@ def heuristic_parse(
             words = words[1:]  # "Training for a marathon." — capitalized, but not a name
         if text[: m.start()].lower().rstrip().endswith(_NOT_A_PERSON_AFTER):
             continue
-        words = [w for w in words if w not in _STOP and w not in place_words]
-        candidate = " ".join(words)
-        if candidate and not any(candidate.lower() == n.lower() for n in names):
-            names.append(candidate)
+        add(m.start(), " ".join(w for w in words if w not in _STOP and w not in place_words))
+    for m in _INITIALS_RE.finditer(text):  # "Joseph, EJ, and Mateo"
+        if m.group(1) not in place_words:
+            add(m.start(1), m.group(1))
+    found.sort()
+    names = [n for _, n in found][:6]
 
     role_match = re.search(rf"\b({'|'.join(_ROLES)})\b", lowered)
     role = role_match.group(1) if role_match else None
     relation = f"{role} at {place}" if role and place and role not in _FAMILY else role
+    friends = re.search(r"\bmy (best |close |good )?friends?\b", lowered)
+    group_circle = ("close" if friends.group(1) in ("best ", "close ") else "friend") if friends else "acquaintance"
 
+    # A standing tie ("Joseph goes to ASU") belongs to the person named just before it.
+    def owner(span_start: int) -> str | None:
+        latest = {
+            n: max((m.start() for m in re.finditer(rf"\b{re.escape(n.lower())}\b", lowered) if m.start() < span_start),
+                   default=-1)
+            for n in names
+        }
+        best = max(latest, key=latest.get, default=None)
+        return best if best and latest[best] >= 0 else (names[0] if names else None)
+
+    link_owner = {id(link): owner(span[0]) for link, span in zip(links, linked_spans)}
     people = [
         PersonMention(
             name=n,
             relation=relation if i == 0 else None,
-            circle="family" if role in _FAMILY and i == 0 else "acquaintance",
+            circle="family" if role in _FAMILY and i == 0 else group_circle,
             facts=[],
-            places=links if i == 0 else [],  # "he lives in…" almost always means the main person
+            places=[link for link in links if link_owner[id(link)] == n],
         )
-        for i, n in enumerate(names[:4])
+        for i, n in enumerate(names)
     ]
     summary = " ".join(text.split())
-    if len(summary) > 90:
-        summary = summary[:87].rstrip() + "…"
+    if len(summary) > 500:
+        summary = summary[:499].rstrip() + "…"
     return Parsed(
         intent=intent, people=people, place=place,
         place_category=categorize(place.split()) if place else None,

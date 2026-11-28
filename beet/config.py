@@ -31,6 +31,11 @@ class Settings:
     mapbox_token: str | None = None
     google_places_key: str | None = None
     home: tuple[float, float] | None = None  # bias point for ambiguous place names
+    # Who reads notes: "auto" (Claude if a key is set, else Ollama if configured, else offline),
+    # "claude", "ollama" or "offline". The offline reader is always the fallback.
+    reader: str = "auto"
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str | None = None
 
     @property
     def user_agent(self) -> str:
@@ -92,6 +97,9 @@ def load_settings() -> Settings:
         mapbox_token=env.get("BEET_MAPBOX_TOKEN") or None,
         google_places_key=env.get("BEET_GOOGLE_PLACES_KEY") or None,
         home=_parse_point(env.get("BEET_HOME")),
+        reader=env.get("BEET_READER", "auto").lower(),
+        ollama_url=env.get("BEET_OLLAMA_URL", "http://localhost:11434"),
+        ollama_model=env.get("BEET_OLLAMA_MODEL") or None,
     )
 
 
