@@ -7,13 +7,15 @@ import hashlib
 import hmac
 import logging
 import secrets
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response as RawResponse
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from .brain import Brain, ago, rhythm_days, stage
@@ -22,7 +24,9 @@ from .geocode import Geocoder, build_geocoder
 from .parse import ClaudeReader, OllamaReader
 from .places import DEDUPE_RADIUS_KM, PlaceResolver
 from .proximity import rank as proximity_rank
-from .store import Store
+from . import radar, recall
+from .archive import build_zip
+from .store import Store, akas
 
 log = logging.getLogger("beet.app")
 STATIC = Path(__file__).parent / "static"
@@ -51,6 +55,37 @@ class LogIn(BaseModel):
 
 class TokenIn(BaseModel):
     token: str
+
+
+class PersonPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    phonetic: str | None = Field(None, max_length=120)
+    hook: str | None = Field(None, max_length=280)
+    how_met: str | None = Field(None, max_length=280)
+    relation: str | None = Field(None, max_length=120)
+    circle: Literal["family", "close", "friend", "acquaintance"] | None = None
+
+
+class NoteIn(BaseModel):
+    kind: Literal["cue", "fact", "arc", "ask", "shared", "favor"]
+    text: str = Field(min_length=1, max_length=280)
+    due: date | None = None
+
+
+class LinkIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    kind: Literal["introduced_by", "knows", "collaborates_with"]
+
+
+class PhotoIn(BaseModel):
+    data: str = Field(max_length=3_000_000)  # a data: URL, already downsized in the browser
+
+
+class GradeIn(BaseModel):
+    grade: Literal["blank", "slow", "instant"]
+
+
+PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
 def choose_reader(settings: Settings) -> ClaudeReader | OllamaReader | None:
@@ -135,6 +170,7 @@ def create_app(
         return {
             "id": p["id"],
             "name": p["name"],
+            "aka": akas(p.get("aka")),
             "relation": p["relation"],
             "circle": p["circle"],
             "moments": p["moments"],
@@ -142,6 +178,9 @@ def create_app(
             "stage": label,
             "last_seen": p["last_seen"],
             "last_seen_ago": ago(p["last_seen"], now),
+            "has_photo": bool(p.get("photo")),
+            "hook": p.get("hook"),
+            "phonetic": p.get("phonetic"),
         }
 
     def state() -> dict:
@@ -151,7 +190,8 @@ def create_app(
             "nudge": n and {"key": n.key, "line": n.line, "sub": n.sub, "person_id": n.person_id,
                             "done_label": "Done" if n.follow_up_id else "Reached out"},
             "people": [person_view(p, now) for p in store.people()],
-            "moments": store.moments(limit=40),
+            "moments": store.moments(limit=60),
+            "recall_due": len(recall.due(store, limit=recall.DRILL_SIZE)),
             "channels": {"ai": isinstance(brain.reader, ClaudeReader), "sms": settings.sms_enabled,
                          "local_model": brain.reader.model if isinstance(brain.reader, OllamaReader) else None,
                          "sms_number": settings.sms_number, "hosted": settings.hosted},
@@ -165,7 +205,8 @@ def create_app(
     def post_log(body: LogIn) -> dict:
         source = body.source if body.source in ("web", "shortcut") else "web"
         reply = brain.handle(body.text, source)
-        return {"reply": reply.text, "kind": reply.kind, "person_ids": reply.person_ids, "state": state()}
+        return {"reply": reply.text, "kind": reply.kind, "person_ids": reply.person_ids,
+                "moment_id": reply.moment_id, "extracted": reply.extracted, "state": state()}
 
     @app.get("/api/people/{person_id}", dependencies=[Depends(authorized)])
     def get_person(person_id: int) -> dict:
@@ -174,9 +215,19 @@ def create_app(
             raise HTTPException(404, "Not in your garden")
         now = brain.now()
         usual = rhythm_days(store.moment_times(person_id))
+        facts = store.facts(person_id)
         return {
             **person_view(p, now),
-            "facts": store.facts(person_id),
+            "how_met": p.get("how_met"),
+            "cues": [f for f in facts if f["kind"] == "cue"],
+            "facts": [f for f in facts if f["kind"] != "cue"],
+            "links": [
+                {"id": l["id"], "kind": l["kind"], "outgoing": l["from_id"] == person_id,
+                 "other_id": l["to_id"] if l["from_id"] == person_id else l["from_id"],
+                 "other": l["to_name"] if l["from_id"] == person_id else l["from_name"]}
+                for l in store.links(person_id)
+            ],
+            "next_review_at": p.get("next_review_at"),
             "follow_ups": store.follow_ups(person_id),
             "timeline": store.moments(limit=100, person_id=person_id),
             "places": store.person_places(person_id),
@@ -187,6 +238,140 @@ def create_app(
     def forget(person_id: int) -> dict:
         store.forget_person(person_id)
         return state()
+
+    def require_person(person_id: int) -> dict:
+        p = store.person(person_id)
+        if not p:
+            raise HTTPException(404, "Not in your garden")
+        return p
+
+    @app.patch("/api/people/{person_id}", dependencies=[Depends(authorized)])
+    def edit_person(person_id: int, body: PersonPatch) -> dict:
+        p = require_person(person_id)
+        fields = body.model_dump(exclude_unset=True)
+        name = fields.pop("name", None)
+        store.update_person(person_id, **fields)
+        if name and name.strip() != p["name"]:
+            person_id = store.rename_person(person_id, name.strip())
+        return {"id": person_id, "state": state()}
+
+    @app.post("/api/people/{person_id}/notes", dependencies=[Depends(authorized)])
+    def add_note(person_id: int, body: NoteIn) -> dict:
+        require_person(person_id)
+        if body.kind in ("cue", "fact", "arc"):
+            return {"id": store.add_fact(person_id, body.text, body.kind), "table": "facts"}
+        with store.tx() as db:
+            fid = db.execute(
+                "INSERT INTO follow_ups (person_id, text, due, created_at, kind) VALUES (?, ?, ?, ?, ?)",
+                (person_id, body.text.strip(), body.due.isoformat() if body.due else None,
+                 datetime.now(timezone.utc).isoformat(timespec="seconds"), body.kind),
+            ).lastrowid
+        return {"id": fid, "table": "follow_ups"}
+
+    @app.post("/api/people/{person_id}/links", dependencies=[Depends(authorized)])
+    def add_link(person_id: int, body: LinkIn) -> dict:
+        require_person(person_id)
+        other = store.find_person(body.name)
+        with store.tx() as db:
+            other_id = other["id"] if other else store.add_person(db, body.name.strip(), None, "acquaintance", None)
+            lid = store.add_link(db, person_id, other_id, body.kind)
+        if lid is None:
+            raise HTTPException(400, "Someone can't be linked to themself")
+        return {"id": lid, "other_id": other_id}
+
+    # One door for removing a single misread piece (a pill's ×), by kind.
+    REMOVABLE = {"cue": "facts", "fact": "facts", "arc": "facts", "thread": "follow_ups",
+                 "link": "person_links", "tie": "person_places"}
+
+    @app.delete("/api/{kind}/{row_id}", dependencies=[Depends(authorized)])
+    def remove(kind: str, row_id: int) -> dict:
+        if kind not in REMOVABLE:
+            raise HTTPException(404, "Nothing like that to remove")
+        store.delete_row(REMOVABLE[kind], row_id)
+        return {"ok": True}
+
+    @app.delete("/api/moments/{moment_id}/people/{person_id}", dependencies=[Depends(authorized)])
+    def remove_from_moment(moment_id: int, person_id: int) -> dict:
+        store.remove_from_moment(moment_id, person_id)
+        return state()
+
+    @app.delete("/api/moments/{moment_id}/place", dependencies=[Depends(authorized)])
+    def remove_moment_place(moment_id: int) -> dict:
+        with store.tx() as db:
+            db.execute("DELETE FROM person_places WHERE moment_id = ? AND relation_type = 'MET_AT'", (moment_id,))
+            db.execute("UPDATE moments SET place = NULL, place_id = NULL WHERE id = ?", (moment_id,))
+        return state()
+
+    # ── photos: kept beside the database, served only behind your key ─────
+
+    photos = settings.data_dir / "photos"
+
+    @app.post("/api/people/{person_id}/photo", dependencies=[Depends(authorized)])
+    def set_photo(person_id: int, body: PhotoIn) -> dict:
+        require_person(person_id)
+        head, _, b64 = body.data.partition(",")
+        kind = head.removeprefix("data:").removesuffix(";base64")
+        if kind not in PHOTO_TYPES or not head.endswith(";base64"):
+            raise HTTPException(415, "A JPEG, PNG or WebP image, please")
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except ValueError:
+            raise HTTPException(400, "That image didn't come through") from None
+        if len(raw) > 2_000_000:
+            raise HTTPException(413, "That image is too large")
+        photos.mkdir(parents=True, exist_ok=True)
+        name = f"{person_id}-{secrets.token_hex(4)}.{PHOTO_TYPES[kind]}"
+        (photos / name).write_bytes(raw)
+        old = store.set_photo(person_id, name)
+        if old and (photos / old).is_file():
+            (photos / old).unlink()
+        return {"ok": True}
+
+    @app.get("/api/people/{person_id}/photo", dependencies=[Depends(authorized)])
+    def get_photo(person_id: int) -> FileResponse:
+        p = require_person(person_id)
+        if not p.get("photo") or not (photos / p["photo"]).is_file():
+            raise HTTPException(404, "No photo")
+        return FileResponse(photos / p["photo"], headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.delete("/api/people/{person_id}/photo", dependencies=[Depends(authorized)])
+    def delete_photo(person_id: int) -> dict:
+        require_person(person_id)
+        old = store.set_photo(person_id, None)
+        if old and (photos / old).is_file():
+            (photos / old).unlink()
+        return {"ok": True}
+
+    # ── name-lock recall ──────────────────────────────────────────────
+
+    @app.get("/api/recall", dependencies=[Depends(authorized)])
+    def get_recall() -> dict:
+        return {"cards": recall.drill(store)}
+
+    @app.post("/api/recall/{person_id}", dependencies=[Depends(authorized)])
+    def grade_recall(person_id: int, body: GradeIn) -> dict:
+        require_person(person_id)
+        return recall.grade(store, person_id, body.grade)
+
+    # ── places & hours, the web, the archive ─────────────────────────
+
+    @app.get("/api/radar", dependencies=[Depends(authorized)])
+    def get_radar(at: datetime | None = None) -> dict:
+        when = at.astimezone(settings.tz) if at and at.tzinfo else (at.replace(tzinfo=settings.tz) if at else brain.now())
+        return radar.places_index(store, when)
+
+    @app.get("/api/graph", dependencies=[Depends(authorized)])
+    def get_graph() -> dict:
+        return radar.graph(store)
+
+    @app.get("/api/export", dependencies=[Depends(authorized)])
+    def export() -> RawResponse:
+        stamp = brain.now().strftime("%Y-%m-%d")
+        return RawResponse(
+            build_zip(store, photos), media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="beet-archive-{stamp}.zip"',
+                     "Cache-Control": "no-store"},
+        )
 
     @app.post("/api/nudge/{key}/{action}", dependencies=[Depends(authorized)])
     def nudge_action(key: str, action: str) -> dict:

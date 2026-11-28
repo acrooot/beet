@@ -5,17 +5,20 @@
 When something matters, like a birthday coming up or a friend you haven't seen in longer
 than usual, it brings it up. Otherwise it stays out of the way.
 
-Beet is not a CRM. People aren't leads, and there are no streaks, scores or quotas.
+Beet is not a CRM. People aren't leads, and there are no streaks, scores or quotas. It's
+built to last decades: every name, face, place and thread exports to plain JSON and Markdown
+whenever you like, so nothing you remember depends on Beet still existing.
 
 ## The design, in one idea
 
 > A bike disappears under you on a long ride. Software for the people you love should too.
 
 Most relationship apps give you ten surfaces to maintain. Beet has **one field and one
-thought**:
+thought**, plus four quiet ways to look at what you've planted:
 
 - **One field.** Write a sentence and it's remembered. Write a name and that person opens.
-  End with `?` and Beet answers from what you've told it. There are no forms, tags or tabs.
+  End with `?` and Beet answers from what you've told it. There are no forms or tags: a
+  brain-dump becomes structured memory, shown back as pills you can fix in one tap.
 - **One thought.** At most one nudge at a time, chosen from what's due soon (a birthday,
   with the gift idea you once noted) or someone close you're seeing less often than *your
   own* usual rhythm with them. The rhythm comes from your history, never a fixed rule.
@@ -84,6 +87,71 @@ fly logs                                           # watch it
 
 Use your Fly URL wherever this guide says `<your-tunnel>` (the Shortcut, the Twilio
 webhook). The sign-in key is the `BEET_TOKEN` secret, the same as `~/.beet/token`.
+
+## Lifelong memory: capture, recall, places, the web, the archive
+
+### Capture in under five seconds
+
+Press `/` or `⌘K` anywhere and type the way you'd think it:
+
+> Met Jordan at Mantra Sukha Tea Lounge on Oak Ave, tall, studies robotics, knows Pranav, grab matcha next week.
+
+Beet saves the moment and shows what it understood as pills:
+`new Jordan` `at Mantra Sukha Tea Lounge` `looks tall` `about studies robotics` `knows Pranav`
+`next time Grab matcha next week · Dec 5`. Tap × on anything it got wrong, or tap a name to
+fix it. Pranav becomes someone Jordan knows, not someone who was there. Shifts become time
+windows: "works the front desk at Oceanside Gym Mon–Fri 5–10am" is stored as
+`Oceanside Gym | Mon–Fri 05:00–10:00`. The offline rules read all of this; Claude and a local
+model read it too, and every reading passes the same grounding check.
+
+### Every person carries
+
+| Anchor | Where it lives |
+|---|---|
+| Name, nicknames, phonetic spelling, memory hook, photo, how you met | `people` (`aka`, `phonetic`, `hook`, `photo`, `how_met`) |
+| How they look or come across ("red beanie") | `facts` with `kind = 'cue'` |
+| What matters to them, life chapters | `facts` with `kind = 'fact'` or `'arc'` |
+| Where you met, where they live and work, their hours | `person_places` with a `routine_window` (days, part of day, `start`–`end`) |
+| Who they know | `person_links`: directed `introduced_by`, `knows`, `collaborates_with` |
+| Threads: things to ask, things shared, favors | `follow_ups` with `kind = 'ask' / 'shared' / 'favor'` |
+| Recall state | `recall_strength` (ease), `recall_interval`, `recall_reps`, `last_recalled_at`, `next_review_at` |
+
+Schema v3 only adds columns and one table, so older databases upgrade in place on first
+start without losing anyone (there's a test for it). Everyone you already knew joins recall.
+
+### Name-lock recall: a minute a day
+
+Press `r`. Each card shows everything except the name: their photo if you added one, where
+and when you met, the first moment you noted (with the name blanked out), their cues, their
+hours, who they know. Say the name to yourself, press space, then grade it:
+
+- **Blanked**: back tomorrow, from the start.
+- **Took a second**: back in three days.
+- **Instant**: further out.
+
+New names come back on a fixed ladder (a day, three days and a week after you meet),
+because that's when a name takes root or slips away; after that the interval grows with an
+SM-2-style ease (`beet/recall.py`). A drill is at most seven cards. There's no streak and no
+backlog count, just a small dot on Recall when a name is ready.
+
+### Four views
+
+- **Stream** (`1`): the field, the one nudge, and every moment in order.
+- **Garden** (`2`): people grouped by how the relationship is growing: *in bloom*, *newly
+  planted*, *wildflowers*, and *might enjoy hearing from you* (seen less often than usual),
+  framed as a thought rather than an overdue badge.
+- **Web** (`3`): a force-directed graph of people and the places that gather them. Tap
+  someone to see who they connect to directly and who's one step beyond.
+- **Places** (`4`): each place with the faces tied to it, who's likely there now (by their
+  windows), a cue to recognize them, and the last thing you talked about. Filter by part of
+  day or kind of place.
+
+### The life archive
+
+**Export life archive** in the footer (or `python -m beet export`) downloads a zip with
+`archive.json` (every table, row for row), one Markdown dossier per person in `people/`, and
+your photos. Photos are shrunk in the browser, stored beside the database and served only
+behind your key.
 
 ## How it works
 
@@ -207,6 +275,9 @@ handles the poles and the antimeridian), then exact Haversine distance. In the a
 | `beet/places.py` | `PlaceResolver`: dedupe, enrich, backfill |
 | `beet/store.py` | Schema, migrations, place and edge queries, `places_within` |
 | `beet/proximity.py` | Ranking. A pure function over edges, easy to tune and test. |
+| `beet/radar.py` | The Places view (who's likely where, now) and the Web graph |
+| `beet/recall.py` | Name-lock scheduling and flashcards |
+| `beet/archive.py` | The JSON + Markdown life archive |
 
 To add a provider, implement `lookup(query, near) -> GeoResult | None` and append it in
 `build_geocoder`.
@@ -251,7 +322,7 @@ python -m beet.evaluate --reader claude --model claude-haiku-5-5
 
 | Reader | Fully correct | People F1 | Place | Ties F1 | Time | Mean speed |
 |---|---|---|---|---|---|---|
-| Offline rules | 70.0% | 93.5% | 83.3% | 80.0% | 100% | instant |
+| Offline rules | 72.5% | 93.5% | 83.3% | 87.5% | 100% | instant |
 | Qwen 2.5 3B, first prompt | 2.5% | 99.0% | 62.2% | 6.5% | 100% | 6.9 s |
 | + placeholder examples & tighter schema | 10.0% | 100% | 67.6% | 17.5% | 100% | 8.8 s |
 | **+ grounding check** | **82.5%** | **100%** | **85.2%** | 66.7% | 100% | 9.2 s |
@@ -268,6 +339,11 @@ What each step fixed:
    "works", "goes to", "every…"). Calls ("zoom", "facetime") aren't places. A follow-up must
    rest on something the note says. "My friends" can raise someone to friend but never
    lower anyone. Grounding only ever removes; it never invents.
+4. **Short instructions for small models.** Asking the 3B model for cues and links as well
+   dropped it to 45%: it read "links to people who weren't there" as a reason to leave people
+   out entirely. Now it gets the original short instructions, and the offline capture rules
+   add cues, links, thread kinds and hours on top (`enrich`). Back to 82.5%, with the new
+   detail. Claude gets the full instructions.
 
 Caveats: 40 notes is a small set, and it was used for tuning, so these numbers are
 optimistic. The next step is a held-out set of real notes. Facts and follow-ups aren't
@@ -276,7 +352,7 @@ scored yet. Claude hasn't been measured here; with an API key, one command adds 
 ## Development
 
 ```bash
-make test     # 42 tests: parsing, grounding, memory, nudges, auth, SMS, geometry, migration, geocoding, proximity, eval scoring
+make test     # 64 tests: parsing, capture, grounding, nicknames, recall, radar, archive, migration, auth, SMS, geocoding, proximity, eval
 make demo     # sample garden on :8001 with separate data (for screenshots)
 ```
 

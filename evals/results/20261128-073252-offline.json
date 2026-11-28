@@ -1,0 +1,1013 @@
+{
+  "reader": "offline",
+  "model": null,
+  "summary": {
+    "cases": 40,
+    "exact": 0.7,
+    "intent": 1.0,
+    "people": {
+      "precision": 0.877,
+      "recall": 1.0,
+      "f1": 0.935
+    },
+    "place": 0.833,
+    "links": {
+      "precision": 1.0,
+      "recall": 0.667,
+      "f1": 0.8
+    },
+    "when": 1.0,
+    "circle": 1.0,
+    "errors": 0,
+    "seconds": {
+      "mean": 0.0,
+      "p50": 0.0,
+      "p90": 0.0
+    }
+  },
+  "cases": [
+    {
+      "id": "spec-example",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 0.0003104579809587449,
+      "error": null
+    },
+    {
+      "id": "lowercase-sms",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected 'Carlsbad Coffee Shop', got None"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 4.33750101365149e-05,
+      "error": null
+    },
+    {
+      "id": "first-real-note",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "links": true,
+        "when": true,
+        "circle:Joseph": true,
+        "circle:EJ": true,
+        "circle:Mateo": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          3,
+          3,
+          3
+        ],
+        "links": [
+          1,
+          1,
+          1
+        ]
+      },
+      "seconds": 0.00023662499734200537,
+      "error": null
+    },
+    {
+      "id": "sister-lives-in",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "links": true,
+        "when": true,
+        "circle:Maya": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          1,
+          1,
+          1
+        ]
+      },
+      "seconds": 5.0624978030100465e-05,
+      "error": null
+    },
+    {
+      "id": "works-at",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          1,
+          1,
+          1
+        ]
+      },
+      "seconds": 0.00010370800737291574,
+      "error": null
+    },
+    {
+      "id": "two-people-yesterday",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 4.2041006963700056e-05,
+      "error": null
+    },
+    {
+      "id": "ask-person",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.8874998204410076e-05,
+      "error": null
+    },
+    {
+      "id": "ask-place",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          0,
+          0,
+          0
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.662501017563045e-05,
+      "error": null
+    },
+    {
+      "id": "this-morning",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 3.833402297459543e-05,
+      "error": null
+    },
+    {
+      "id": "the-place",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 3.308401210233569e-05,
+      "error": null
+    },
+    {
+      "id": "old-coworker",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "place": true,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Kevin'], got ['Kevin', 'Joe']"
+      ],
+      "counts": {
+        "people": [
+          1,
+          2,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.870798925869167e-05,
+      "error": null
+    },
+    {
+      "id": "in-a-town",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "place": false,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Nina'], got ['Long', 'Nina']",
+        "place: expected 'Del Mar', got None"
+      ],
+      "counts": {
+        "people": [
+          1,
+          2,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.862501423805952e-05,
+      "error": null
+    },
+    {
+      "id": "initials-and-library",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.508299075998366e-05,
+      "error": null
+    },
+    {
+      "id": "full-name",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.912498894147575e-05,
+      "error": null
+    },
+    {
+      "id": "no-place",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.4499993994832039e-05,
+      "error": null
+    },
+    {
+      "id": "park",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.1207990357652307e-05,
+      "error": null
+    },
+    {
+      "id": "study-and-job",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Ana', 'campus bookstore', 'WORKED_AT')], got []"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          1
+        ]
+      },
+      "seconds": 2.5666988221928477e-05,
+      "error": null
+    },
+    {
+      "id": "three-known",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Maya', 'Devin', 'Priya'], got ['Ate', 'Maya', 'Devin', 'Priya']"
+      ],
+      "counts": {
+        "people": [
+          3,
+          4,
+          3
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 3.3958000130951405e-05,
+      "error": null
+    },
+    {
+      "id": "clock-minutes",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.166701597161591e-05,
+      "error": null
+    },
+    {
+      "id": "last-night",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 4.2750005377456546e-05,
+      "error": null
+    },
+    {
+      "id": "neighbor",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.7125013982877135e-05,
+      "error": null
+    },
+    {
+      "id": "frequents-routine",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Sofia', 'Mesa Rim', 'FREQUENTS')], got []"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          1
+        ]
+      },
+      "seconds": 2.8874987037852407e-05,
+      "error": null
+    },
+    {
+      "id": "remote-lives-in",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "links": true,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Rahul'], got ['Zoom', 'Rahul']"
+      ],
+      "counts": {
+        "people": [
+          1,
+          2,
+          1
+        ],
+        "links": [
+          1,
+          1,
+          1
+        ]
+      },
+      "seconds": 5.3333002142608166e-05,
+      "error": null
+    },
+    {
+      "id": "brunch-pair",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.7583009796217084e-05,
+      "error": null
+    },
+    {
+      "id": "surf",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.7583999326452613e-05,
+      "error": null
+    },
+    {
+      "id": "title",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.970797893591225e-05,
+      "error": null
+    },
+    {
+      "id": "volunteer",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected 'food bank', got None"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.1292013116180897e-05,
+      "error": null
+    },
+    {
+      "id": "introduced",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.691600820980966e-05,
+      "error": null
+    },
+    {
+      "id": "nobody",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          0,
+          0,
+          0
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.058299676515162e-05,
+      "error": null
+    },
+    {
+      "id": "ask-work",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.3957993360236287e-05,
+      "error": null
+    },
+    {
+      "id": "ask-remind",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.6584002878516912e-05,
+      "error": null
+    },
+    {
+      "id": "stadium",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "place": false,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Jess'], got ['Jess', 'Petco Park']",
+        "place: expected 'Petco Park', got 'Padres'"
+      ],
+      "counts": {
+        "people": [
+          1,
+          2,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.479198155924678e-05,
+      "error": null
+    },
+    {
+      "id": "facetime",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Leo'], got ['Leo', 'Stanford']"
+      ],
+      "counts": {
+        "people": [
+          1,
+          2,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.6041012713685632e-05,
+      "error": null
+    },
+    {
+      "id": "best-friend-8pm",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true,
+        "circle:Devin": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 3.374999505467713e-05,
+      "error": null
+    },
+    {
+      "id": "two-ties",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "links": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          2,
+          2,
+          2
+        ]
+      },
+      "seconds": 5.9125013649463654e-05,
+      "error": null
+    },
+    {
+      "id": "ben-and-i",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.3042026441544294e-05,
+      "error": null
+    },
+    {
+      "id": "his-place",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 1.537497155368328e-05,
+      "error": null
+    },
+    {
+      "id": "title-ms",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "place": true,
+        "when": true
+      },
+      "misses": [
+        "people: expected ['Rivera'], got ['Ms', 'Rivera']"
+      ],
+      "counts": {
+        "people": [
+          1,
+          2,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 3.4958997275680304e-05,
+      "error": null
+    },
+    {
+      "id": "yesterday-7pm",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.5375018594786525e-05,
+      "error": null
+    },
+    {
+      "id": "pier-routine",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Zoe', 'Oceanside Pier', 'FREQUENTS')], got []"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          0,
+          1
+        ]
+      },
+      "seconds": 2.4665991077199578e-05,
+      "error": null
+    }
+  ]
+}

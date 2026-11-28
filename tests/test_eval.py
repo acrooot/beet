@@ -108,3 +108,10 @@ def test_reader_selection(tmp_path):
     assert isinstance(choose_reader(settings(tmp_path, ai_enabled=True, ollama_model="qwen2.5:3b")), ClaudeReader)
     assert isinstance(choose_reader(settings(tmp_path, ai_enabled=True, reader="ollama")), OllamaReader)
     assert choose_reader(settings(tmp_path, reader="claude")) is None  # asked for Claude, but no key
+
+
+def test_grounding_drops_facts_with_details_the_note_never_gave():
+    m = PersonMention(name="Elmer", relation=None, circle="friend", places=[],
+                      facts=["climbing at Mesa Rim every Saturday morning", "climbs at Mesa Rim"])
+    g = ground(Parsed(intent="log", place=None, people=[m], summary="", follow_ups=[]), "Climbing with Elmer at Mesa Rim")
+    assert g.people[0].facts == ["climbs at Mesa Rim"]

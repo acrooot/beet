@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta, timezone
 
 from .brain import Brain
+from .parse import heuristic_parse
 
 PEOPLE = [
     # name, relation, circle, every_n_days, count, days_since_last, place, moments, facts
@@ -62,7 +63,10 @@ def seed_demo(brain: Brain) -> None:
                 store.add_edge(db, pid, place_ids["Leucadia"], "LIVES_IN", today)
             if name == "John":
                 store.add_edge(db, pid, place_ids["Oceanside Gym"], "FREQUENTS", today,
-                               routine_window='{"days": ["mon", "wed"], "time_of_day": "morning"}')
+                               routine_window='{"days": ["mon", "wed"], "time_of_day": "morning", "start": "06:00", "end": "08:00"}')
+            if name == "Tara":
+                store.add_edge(db, pid, place_ids["Oceanside Gym"], "WORKED_AT", today,
+                               routine_window='{"days": ["mon", "tue", "wed", "thu", "fri"], "time_of_day": "morning", "start": "05:00", "end": "10:00"}')
             for fact in facts:
                 db.execute(
                     "INSERT INTO facts (person_id, text, created_at) VALUES (?, ?, ?)",
@@ -78,3 +82,25 @@ def seed_demo(brain: Brain) -> None:
                     "INSERT INTO follow_ups (person_id, text, created_at) VALUES (?, ?, ?)",
                     (pid, "Ask Devin how the studio launch went", now.isoformat()),
                 )
+
+    # Identity anchors, people who know people, and a few names ready for recall.
+    anchors = {
+        "Tara": ("TAH-rah", "rhymes with far-ah; red beanie at the front desk", ["red beanie", "big laugh"]),
+        "John": (None, "John from the gym, always in trail shoes", ["tall", "trail shoes"]),
+        "Priya": ("PREE-yah", None, ["curly hair"]),
+    }
+    ids = {p["name"]: p["id"] for p in store.people()}
+    for name, (phonetic, hook, cues) in anchors.items():
+        store.update_person(ids[name], phonetic=phonetic or "", hook=hook or "")
+        for cue in cues:
+            store.add_fact(ids[name], cue, "cue")
+    with store.tx() as db:
+        store.add_link(db, ids["Priya"], ids["Devin"], "introduced_by")
+        store.add_link(db, ids["Tara"], ids["John"], "collaborates_with")
+        store.add_link(db, ids["Devin"], ids["Maya"], "knows")
+    note = "Met Jordan at Mantra Sukha Tea Lounge on Oak Ave, tall, studies robotics, knows Priya, grab matcha next week."
+    brain._log(note, heuristic_parse(note, store.people(), [], now), "demo")
+    store.add_fact(ids["Maya"], "opening a ceramics studio in the spring", "arc")
+    due = (now - timedelta(hours=1)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    with store.tx() as db:
+        db.execute("UPDATE people SET next_review_at = ? WHERE name IN ('Tara', 'John', 'Priya', 'Jordan')", (due,))

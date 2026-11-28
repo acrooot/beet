@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from statistics import median
 
 from .parse import ClaudeReader, Parsed, Unavailable, heuristic_parse
 from .places import PlaceResolver
-from .store import Store
+from .store import Store, match_person
 
 log = logging.getLogger("beet.brain")
 
@@ -18,8 +19,19 @@ SMS_LIMIT = 320
 HELP = (
     "Beet remembers the people in your life. Text it like a friend: "
     "\"coffee w Devin at Carlsbad, he's starting a studio\". "
-    "Ask \"what's new with Devin?\". Text \"today\" for a nudge, \"undo\" to take back the last note."
+    "Ask \"what's new with Devin?\". Text \"today\" for a nudge, \"undo\" to take back the last note, "
+    "\"rename Elmer to EJ\" or \"Elmer goes by EJ\" for nicknames."
 )
+
+_NAME = r"([A-Za-z][\w'’.-]*(?:\s+[A-Za-z][\w'’.-]*){0,2})"
+_RENAME_RE = re.compile(rf"^(?:rename|change)\s+{_NAME}\s+to\s+{_NAME}$", re.I)
+_AKA_RES = [
+    re.compile(rf"^{_NAME}\s+(?:also\s+)?(?:goes by|is also called|is called|is known as)\s+{_NAME}$", re.I),
+    re.compile(rf"^{_NAME}['’]s\s+nickname\s+is\s+{_NAME}$", re.I),
+    re.compile(rf"^(?:call|nickname)\s+{_NAME}\s+{_NAME}$", re.I),
+]
+# "Elmer (EJ)" inside a note: a name with the nickname they go by.
+_PAREN_AKA_RE = re.compile(r"\b([A-Z][a-z'’-]+(?:\s+[A-Z][a-z'’-]+)?)\s*\(\s*([A-Za-z][\w'’.-]{1,15})\s*\)")
 
 
 @dataclass
@@ -27,7 +39,8 @@ class Reply:
     text: str
     moment_id: int | None = None
     person_ids: list[int] = field(default_factory=list)
-    kind: str = "log"  # log | ask | undo | today | help
+    kind: str = "log"  # log | ask | undo | today | help | names
+    extracted: list[dict] = field(default_factory=list)  # what was understood, as editable pills
 
 
 @dataclass
@@ -208,12 +221,19 @@ class Brain:
             line = f"{n.line} {n.sub or ''}".strip() if n else "Nothing needs you today. Enjoy it."
             return Reply(line, kind="today")
 
+        if reply := self._names_command(text.strip(" .!")):
+            return reply
+
         parsed = self._read(text)
         if parsed.intent == "ask":
             return self._answer(text, parsed)
         return self._log(text, parsed, source)
 
     def _log(self, raw: str, parsed: Parsed, source: str) -> Reply:
+        # "Elmer (EJ)" is one person with a nickname, even if a model reads it as two.
+        nicks = {nick.lower() for _, nick in _PAREN_AKA_RE.findall(raw)}
+        if nicks and len(parsed.people) > 1:
+            parsed = parsed.model_copy(update={"people": [m for m in parsed.people if m.name.lower() not in nicks]})
         now = self.now()
         occurred = self._occurred_at(parsed.occurred_at, now).astimezone(timezone.utc).isoformat(timespec="seconds")
         # Resolve places first: geocoding may touch the network, which must never hold a DB lock.
@@ -224,6 +244,7 @@ class Brain:
         }
         new_names: dict[str, str | None] = {}
         person_ids: list[int] = []
+        pills: list[dict] = []
         with self.store.tx() as db:
             moment_id = db.execute(
                 "INSERT INTO moments (raw, summary, place, place_id, occurred_at, source) VALUES (?, ?, ?, ?, ?, ?)",
@@ -231,9 +252,7 @@ class Brain:
             ).lastrowid
             ids_by_name: dict[str, int] = {}
             for mention in parsed.people:
-                row = db.execute(
-                    "SELECT * FROM people WHERE lower(name) = lower(?) ORDER BY id LIMIT 1", (mention.name,)
-                ).fetchone()
+                row = match_person(db, mention.name)
                 if row:
                     pid = row["id"]
                     if mention.relation and not row["relation"]:
@@ -247,31 +266,56 @@ class Brain:
                 if pid in person_ids:
                     continue
                 person_ids.append(pid)
+                pills.append({"type": "person", "id": pid, "label": row["name"] if row else mention.name, "new": not row})
                 db.execute("INSERT INTO moment_people (moment_id, person_id) VALUES (?, ?)", (moment_id, pid))
                 if place_id:
                     self.store.add_edge(db, pid, place_id, "MET_AT", occurred, moment_id)
                 for link in mention.places:
                     routine = link.routine.model_dump_json() if link.routine else None
-                    self.store.add_edge(db, pid, linked[id(link)], link.relation_type, occurred, moment_id,
-                                        routine, link.notes)
-                for fact in mention.facts:
-                    db.execute(
-                        "INSERT INTO facts (person_id, moment_id, text, created_at) VALUES (?, ?, ?, ?)",
-                        (pid, moment_id, fact, now.isoformat(timespec="seconds")),
-                    )
+                    tie = self.store.add_edge(db, pid, linked[id(link)], link.relation_type, occurred, moment_id,
+                                              routine, link.notes)
+                    pills.append({"type": "tie", "id": tie, "person_id": pid, "place_id": linked[id(link)],
+                                  "relation": link.relation_type, "label": link.place,
+                                  "routine": link.routine.model_dump() if link.routine else None})
+                for kind, texts in (("cue", mention.cues), ("fact", mention.facts)):
+                    for text in texts:
+                        fid = self.store.add_fact(pid, text, kind, moment_id, db=db)
+                        pills.append({"type": kind, "id": fid, "person_id": pid, "label": text})
+            for mention in parsed.people:  # people know people; the other person may be new to you
+                pid = ids_by_name.get(mention.name.lower())
+                for link in mention.links:
+                    other = ids_by_name.get(link.person.lower())
+                    if other is None:
+                        row = match_person(db, link.person)
+                        other = row["id"] if row else self.store.add_person(db, link.person, None, "acquaintance", moment_id)
+                        ids_by_name[link.person.lower()] = other
+                    lid = self.store.add_link(db, pid, other, link.kind, moment_id) if pid else None
+                    if lid:
+                        pills.append({"type": "link", "id": lid, "person_id": pid, "other_id": other,
+                                      "kind": link.kind, "label": link.person})
             for f in parsed.follow_ups:
                 pid = ids_by_name.get(f.person.lower()) or (person_ids[0] if person_ids else None)
                 if pid is None:
                     continue
                 due = f.due if f.due and _valid_date(f.due) else None
-                db.execute(
-                    "INSERT INTO follow_ups (person_id, moment_id, text, due, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (pid, moment_id, f.text, due, now.isoformat(timespec="seconds")),
-                )
+                fid = db.execute(
+                    "INSERT INTO follow_ups (person_id, moment_id, text, due, created_at, kind) VALUES (?, ?, ?, ?, ?, ?)",
+                    (pid, moment_id, f.text, due, now.isoformat(timespec="seconds"), f.kind),
+                ).lastrowid
+                pills.append({"type": "thread", "id": fid, "person_id": pid, "label": f.text, "due": due, "kind": f.kind})
+
+        for written, nick in _PAREN_AKA_RE.findall(raw):  # "Met Elmer (EJ)": Elmer goes by EJ
+            for pid in person_ids:
+                person = self.store.person(pid)
+                if person and written.lower().endswith(person["name"].lower()) and nick.lower() != person["name"].lower():
+                    self.store.add_aka(pid, nick)
 
         # The web app already shows the nudge; texts and Shortcuts have no screen, so the reply carries it.
         text = self._log_reply(parsed, new_names, person_ids, with_nudge=source != "web")
-        return Reply(text, moment_id, person_ids, "log")
+        if place_id:
+            pills.insert(len([p for p in pills if p["type"] == "person"]),
+                         {"type": "place", "id": place_id, "label": parsed.place, "moment_id": moment_id})
+        return Reply(text, moment_id, person_ids, "log", pills)
 
     def _log_reply(self, parsed: Parsed, new_names: dict[str, str | None], person_ids: list[int], with_nudge: bool) -> str:
         if not person_ids:
@@ -289,7 +333,6 @@ class Brain:
         facts = [fact for m in parsed.people for fact in m.facts]
         if facts:
             parts.append(f"I'll remember: {facts[0]}.")
-        today = self.now().date()
         for f in parsed.follow_ups:
             if f.due and _valid_date(f.due):
                 d = date.fromisoformat(f.due)
@@ -301,6 +344,32 @@ class Brain:
         if nudge and len(" ".join(parts)) < 200:
             parts.append(f"Also: {nudge.line}")
         return _fit(" ".join(parts))
+
+    def _names_command(self, text: str) -> Reply | None:
+        """"rename Elmer to EJ", "Elmer goes by EJ": changes to who's who, not moments."""
+        if m := _RENAME_RE.match(text):
+            old, new = m.group(1), m.group(2)
+            person = self.store.find_person(old)
+            if not person:
+                return Reply(f"I don't know anyone called {old} yet.", kind="names")
+            merging = self.store.find_person(new)
+            new = new if new.isupper() or not new.islower() else new.title()
+            keep = self.store.rename_person(person["id"], new)
+            if merging and merging["id"] != person["id"]:
+                return Reply(f"{person['name']} and {merging['name']} are the same person now: "
+                             f"{merging['name']}, who also goes by {person['name']}.", person_ids=[keep], kind="names")
+            return Reply(f"{person['name']} is {new} now. I'll still know who you mean by {person['name']}.",
+                         person_ids=[keep], kind="names")
+        for pattern in _AKA_RES:
+            if m := pattern.match(text):
+                name, nick = m.group(1), m.group(2)
+                person = self.store.find_person(name) or self.store.find_person(nick)
+                if not person:
+                    return Reply(f"I don't know anyone called {name} yet.", kind="names")
+                other = nick if person["name"].lower() == name.lower() or name.lower() not in person["name"].lower() else name
+                self.store.add_aka(person["id"], other)
+                return Reply(f"Got it: {person['name']} goes by {other}.", person_ids=[person["id"]], kind="names")
+        return None
 
     def _undo(self) -> Reply:
         last = self.store.last_moment()

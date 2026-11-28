@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -17,7 +17,19 @@ CREATE TABLE IF NOT EXISTS people (
     relation TEXT,
     circle TEXT NOT NULL DEFAULT 'acquaintance',
     origin_moment_id INTEGER,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    aka TEXT NOT NULL DEFAULT '',     -- other names they go by, comma-separated ("EJ, Elmer")
+    -- identity anchors
+    phonetic TEXT,                    -- how to say it ("TAH-rah")
+    hook TEXT,                        -- a memory hook ("rhymes with far-ah, red beanie")
+    how_met TEXT,
+    photo TEXT,                       -- a file name under <data>/photos
+    -- name-lock recall (SM-2, lightly): ease, interval in days, successful reviews in a row
+    recall_strength REAL NOT NULL DEFAULT 2.5,
+    recall_interval REAL NOT NULL DEFAULT 0,
+    recall_reps INTEGER NOT NULL DEFAULT 0,
+    last_recalled_at TEXT,
+    next_review_at TEXT
 );
 CREATE TABLE IF NOT EXISTS moments (
     id INTEGER PRIMARY KEY,
@@ -38,7 +50,8 @@ CREATE TABLE IF NOT EXISTS facts (
     person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     moment_id INTEGER REFERENCES moments(id) ON DELETE CASCADE,
     text TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'fact' CHECK (kind IN ('fact', 'cue', 'arc'))  -- cue: how they look or feel; arc: a life chapter
 );
 CREATE TABLE IF NOT EXISTS follow_ups (
     id INTEGER PRIMARY KEY,
@@ -47,7 +60,8 @@ CREATE TABLE IF NOT EXISTS follow_ups (
     text TEXT NOT NULL,
     due TEXT,
     done INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'ask' CHECK (kind IN ('ask', 'shared', 'favor'))  -- thoughtful threads
 );
 CREATE TABLE IF NOT EXISTS snoozes (
     key TEXT PRIMARY KEY,
@@ -83,6 +97,18 @@ CREATE TABLE IF NOT EXISTS person_places (
 );
 CREATE INDEX IF NOT EXISTS idx_pp_place ON person_places(place_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_pp_person ON person_places(person_id);
+
+-- People know people: directed edges ("Jordan knows Pranav", "Priya was introduced by Devin").
+CREATE TABLE IF NOT EXISTS person_links (
+    id INTEGER PRIMARY KEY,
+    from_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    to_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('introduced_by', 'knows', 'collaborates_with')),
+    moment_id INTEGER REFERENCES moments(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (from_id, to_id, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_links_to ON person_links(to_id);
 """
 
 # An R*Tree mirrors every geocoded place so bounding-box lookups are logarithmic.
@@ -101,11 +127,21 @@ CREATE TRIGGER IF NOT EXISTS places_rtree_delete AFTER DELETE ON places BEGIN
 END;
 """
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+PEOPLE_V3 = [
+    ("aka", "TEXT NOT NULL DEFAULT ''"),
+    ("phonetic", "TEXT"), ("hook", "TEXT"), ("how_met", "TEXT"), ("photo", "TEXT"),
+    ("recall_strength", "REAL NOT NULL DEFAULT 2.5"), ("recall_interval", "REAL NOT NULL DEFAULT 0"),
+    ("recall_reps", "INTEGER NOT NULL DEFAULT 0"), ("last_recalled_at", "TEXT"), ("next_review_at", "TEXT"),
+]
+EDITABLE = ("phonetic", "hook", "how_met", "relation", "circle")
+LINK_KINDS = ("introduced_by", "knows", "collaborates_with")
 
 
 class Store:
@@ -114,6 +150,10 @@ class Store:
         with self.tx() as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'moments'").fetchone():
                 _add_column_if_missing(db, "moments", "place_id", "INTEGER REFERENCES places(id) ON DELETE SET NULL")
+                for column, decl in PEOPLE_V3:
+                    _add_column_if_missing(db, "people", column, decl)
+                _add_column_if_missing(db, "facts", "kind", "TEXT NOT NULL DEFAULT 'fact'")
+                _add_column_if_missing(db, "follow_ups", "kind", "TEXT NOT NULL DEFAULT 'ask'")
             db.executescript(SCHEMA)
             try:
                 db.executescript(RTREE)
@@ -154,17 +194,141 @@ class Store:
 
     def find_person(self, name: str) -> dict | None:
         with self.tx() as db:
-            row = db.execute(
-                "SELECT * FROM people WHERE lower(name) = lower(?) ORDER BY id LIMIT 1", (name.strip(),)
-            ).fetchone()
+            row = match_person(db, name)
         return dict(row) if row else None
 
+    def add_aka(self, person_id: int, name: str) -> None:
+        """Remember another name someone goes by."""
+        with self.tx() as db:
+            row = db.execute("SELECT name, aka FROM people WHERE id = ?", (person_id,)).fetchone()
+            names = akas(row["aka"])
+            if name.strip() and name.lower() != row["name"].lower() and name.lower() not in map(str.lower, names):
+                db.execute("UPDATE people SET aka = ? WHERE id = ?", (", ".join([*names, name.strip()]), person_id))
+
+    def rename_person(self, person_id: int, new_name: str) -> int:
+        """Call someone by a new name; the old one stays as a nickname, so old notes still find them.
+
+        If the new name already belongs to someone else, they were the same person all along:
+        merge the two, keeping every moment, fact, follow-up and place. Returns the surviving id.
+        """
+        with self.tx() as db:
+            me = db.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+            other = db.execute(
+                "SELECT * FROM people WHERE id != ? AND lower(name) = lower(?) ORDER BY id LIMIT 1",
+                (person_id, new_name.strip()),
+            ).fetchone()
+            keep = other["id"] if other else person_id
+            names = akas(me["aka"]) + [me["name"]] + (akas(other["aka"]) if other else [])
+            if other:
+                for table in ("facts", "follow_ups", "person_places"):
+                    db.execute(f"UPDATE {table} SET person_id = ? WHERE person_id = ?", (keep, person_id))
+                db.execute(
+                    """UPDATE OR IGNORE moment_people SET person_id = ? WHERE person_id = ?""", (keep, person_id))
+                for col in ("from_id", "to_id"):
+                    db.execute(f"UPDATE OR IGNORE person_links SET {col} = ? WHERE {col} = ?", (keep, person_id))
+                db.execute("DELETE FROM person_links WHERE from_id = to_id")
+                for col in ("phonetic", "hook", "how_met", "photo"):
+                    db.execute(f"UPDATE people SET {col} = coalesce({col}, ?) WHERE id = ?", (me[col], keep))
+                circles = ["acquaintance", "friend", "close", "family"]
+                closest = max(me["circle"], other["circle"], key=lambda c: circles.index(c) if c in circles else 0)
+                db.execute("UPDATE people SET circle = ?, relation = coalesce(relation, ?) WHERE id = ?",
+                           (closest, me["relation"], keep))
+                db.execute("DELETE FROM people WHERE id = ?", (person_id,))
+            final = new_name.strip() if not other else other["name"]
+            seen, kept = {final.lower()}, []
+            for n in names:
+                if n.lower() not in seen:
+                    seen.add(n.lower())
+                    kept.append(n)
+            db.execute("UPDATE people SET name = ?, aka = ? WHERE id = ?", (final, ", ".join(kept), keep))
+        return keep
+
     def add_person(self, db: sqlite3.Connection, name: str, relation: str | None, circle: str, origin: int) -> int:
+        # A new name comes back for recall a day later, while it can still be saved.
+        now = datetime.now(timezone.utc)
         cur = db.execute(
-            "INSERT INTO people (name, relation, circle, origin_moment_id, created_at) VALUES (?, ?, ?, ?, ?)",
-            (name.strip(), relation, circle, origin, utcnow()),
+            """INSERT INTO people (name, relation, circle, origin_moment_id, created_at, next_review_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (name.strip(), relation, circle, origin, utcnow(), (now + timedelta(days=1)).isoformat(timespec="seconds")),
         )
         return cur.lastrowid
+
+    def update_person(self, person_id: int, **fields) -> None:
+        sets = {k: (v.strip() or None) if isinstance(v, str) else v for k, v in fields.items() if k in EDITABLE}
+        if not sets:
+            return
+        with self.tx() as db:
+            db.execute(f"UPDATE people SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?", [*sets.values(), person_id])
+
+    def set_photo(self, person_id: int, filename: str | None) -> str | None:
+        """Point a person at a new photo file; returns the old file name so it can be removed."""
+        with self.tx() as db:
+            old = db.execute("SELECT photo FROM people WHERE id = ?", (person_id,)).fetchone()
+            db.execute("UPDATE people SET photo = ? WHERE id = ?", (filename, person_id))
+        return old["photo"] if old else None
+
+    def add_fact(self, person_id: int, text: str, kind: str = "fact", moment_id: int | None = None,
+                 db: sqlite3.Connection | None = None) -> int:
+        sql = "INSERT INTO facts (person_id, moment_id, text, created_at, kind) VALUES (?, ?, ?, ?, ?)"
+        args = (person_id, moment_id, text.strip(), utcnow(), kind)
+        if db is not None:
+            return db.execute(sql, args).lastrowid
+        with self.tx() as conn:
+            return conn.execute(sql, args).lastrowid
+
+    def remove_from_moment(self, moment_id: int, person_id: int) -> None:
+        """Beet heard a name that wasn't there: take them off this moment, and out of your
+        garden entirely if this moment is the only reason they're in it."""
+        with self.tx() as db:
+            db.execute("DELETE FROM moment_people WHERE moment_id = ? AND person_id = ?", (moment_id, person_id))
+            for table in ("facts", "follow_ups", "person_places"):
+                db.execute(f"DELETE FROM {table} WHERE moment_id = ? AND person_id = ?", (moment_id, person_id))
+            db.execute("DELETE FROM person_links WHERE moment_id = ? AND (from_id = ? OR to_id = ?)",
+                       (moment_id, person_id, person_id))
+            db.execute(
+                """DELETE FROM people WHERE id = ? AND origin_moment_id = ?
+                   AND NOT EXISTS (SELECT 1 FROM moment_people WHERE person_id = ?)""",
+                (person_id, moment_id, person_id),
+            )
+
+    def delete_row(self, table: str, row_id: int) -> None:
+        if table not in ("facts", "follow_ups", "person_links", "person_places"):
+            raise ValueError(table)
+        with self.tx() as db:
+            db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
+
+    # ── people know people ───────────────────────────────────────────────
+
+    def add_link(self, db: sqlite3.Connection, from_id: int, to_id: int, kind: str, moment_id: int | None = None) -> int | None:
+        if from_id == to_id or kind not in LINK_KINDS:
+            return None
+        if kind == "knows":  # knowing is mutual: store it once, whichever way round
+            existing = db.execute(
+                "SELECT id FROM person_links WHERE kind = 'knows' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))",
+                (from_id, to_id, to_id, from_id),
+            ).fetchone()
+            if existing:
+                return existing["id"]
+        cur = db.execute(
+            "INSERT OR IGNORE INTO person_links (from_id, to_id, kind, moment_id, created_at) VALUES (?, ?, ?, ?, ?)",
+            (from_id, to_id, kind, moment_id, utcnow()),
+        )
+        if cur.lastrowid and cur.rowcount:
+            return cur.lastrowid
+        row = db.execute("SELECT id FROM person_links WHERE from_id = ? AND to_id = ? AND kind = ?",
+                         (from_id, to_id, kind)).fetchone()
+        return row["id"] if row else None
+
+    def links(self, person_id: int | None = None) -> list[dict]:
+        """Person↔person edges with both names, optionally only those touching one person."""
+        sql = """SELECT l.*, a.name AS from_name, b.name AS to_name FROM person_links l
+                 JOIN people a ON a.id = l.from_id JOIN people b ON b.id = l.to_id"""
+        args: tuple = ()
+        if person_id is not None:
+            sql += " WHERE l.from_id = ? OR l.to_id = ?"
+            args = (person_id, person_id)
+        with self.tx() as db:
+            return [dict(r) for r in db.execute(sql + " ORDER BY l.id", args)]
 
     def forget_person(self, person_id: int) -> None:
         """Erase a person, what you noted about them, and moments that were only about them."""
@@ -180,10 +344,11 @@ class Store:
             )
             db.execute("DELETE FROM people WHERE id = ?", (person_id,))
 
-    def facts(self, person_id: int) -> list[dict]:
+    def facts(self, person_id: int, kind: str | None = None) -> list[dict]:
         with self.tx() as db:
             rows = db.execute(
-                "SELECT * FROM facts WHERE person_id = ? ORDER BY created_at DESC", (person_id,)
+                "SELECT * FROM facts WHERE person_id = ? AND (? IS NULL OR kind = ?) ORDER BY created_at DESC, id DESC",
+                (person_id, kind, kind),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -341,7 +506,7 @@ class Store:
     def add_edge(
         self, db: sqlite3.Connection, person_id: int, place_id: int, relation_type: str, occurred_at: str,
         moment_id: int | None = None, routine_window: str | None = None, notes: str | None = None,
-    ) -> None:
+    ) -> int:
         """Record a person↔place edge. Encounters (MET_AT) accumulate; standing relations
         (LIVES_IN, FREQUENTS, WORKED_AT) are kept once and refreshed."""
         if relation_type != "MET_AT":
@@ -355,12 +520,12 @@ class Store:
                        notes = COALESCE(?, notes) WHERE id = ?""",
                     (occurred_at, routine_window, notes, existing["id"]),
                 )
-                return
-        db.execute(
+                return existing["id"]
+        return db.execute(
             """INSERT INTO person_places (person_id, place_id, moment_id, relation_type, occurred_at,
                    routine_window, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (person_id, place_id, moment_id, relation_type, occurred_at, routine_window, notes, utcnow()),
-        )
+        ).lastrowid
 
     def edges_at(self, place_ids: list[int]) -> list[dict]:
         """Every person↔place edge touching these places, with the person attached."""
@@ -381,7 +546,7 @@ class Store:
         """A person's places, one row per (place, relation), most recent first."""
         with self.tx() as db:
             rows = db.execute(
-                """SELECT pl.id AS place_id, pl.name, pl.category, pl.latitude, pl.longitude, e.relation_type,
+                """SELECT pl.id AS place_id, MAX(e.id) AS tie_id, pl.name, pl.category, pl.latitude, pl.longitude, e.relation_type,
                           COUNT(*) AS times, MAX(e.occurred_at) AS last_at, MAX(e.routine_window) AS routine_window,
                           MAX(e.visibility) AS visibility
                    FROM person_places e JOIN places pl ON pl.id = e.place_id
@@ -391,8 +556,25 @@ class Store:
         return [dict(r) for r in rows]
 
 
+def akas(value: str | None) -> list[str]:
+    return [a.strip() for a in (value or "").split(",") if a.strip()]
+
+
+def match_person(db: sqlite3.Connection, name: str) -> sqlite3.Row | None:
+    """The person called `name`, by their name first, then by a nickname."""
+    name = name.strip()
+    row = db.execute("SELECT * FROM people WHERE lower(name) = lower(?) ORDER BY id LIMIT 1", (name,)).fetchone()
+    if row:
+        return row
+    for row in db.execute("SELECT * FROM people WHERE aka != '' ORDER BY id"):
+        if name.lower() in (a.lower() for a in akas(row["aka"])):
+            return row
+    return None
+
+
 def _add_column_if_missing(db: sqlite3.Connection, table: str, column: str, decl: str) -> None:
-    if column not in {r[1] for r in db.execute(f"PRAGMA table_info({table})")}:
+    columns = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+    if columns and column not in columns:  # a missing table is created whole by SCHEMA
         db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
@@ -418,4 +600,8 @@ def _migrate(db: sqlite3.Connection) -> None:
                    SELECT 1 FROM person_places e WHERE e.moment_id = m.id AND e.person_id = mp.person_id)""",
             (now,),
         )
+    if version < 3:
+        # v3: identity anchors, recall state, typed facts and threads, person↔person links.
+        # Everyone you already know joins the recall rotation gently: due now, oldest first.
+        db.execute("UPDATE people SET next_review_at = created_at WHERE next_review_at IS NULL")
     db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
