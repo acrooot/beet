@@ -1,0 +1,1127 @@
+{
+  "reader": "ollama",
+  "model": "qwen2.5:3b",
+  "summary": {
+    "cases": 40,
+    "exact": 0.025,
+    "intent": 0.9,
+    "people": {
+      "precision": 0.98,
+      "recall": 1.0,
+      "f1": 0.99
+    },
+    "place": 0.622,
+    "links": {
+      "precision": 0.038,
+      "recall": 0.222,
+      "f1": 0.065
+    },
+    "when": 1.0,
+    "circle": 1.0,
+    "errors": 0,
+    "seconds": {
+      "mean": 6.883,
+      "p50": 6.201,
+      "p90": 10.101
+    }
+  },
+  "cases": [
+    {
+      "id": "spec-example",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Alex', 'Mantra Sukha Tea Lounge', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 12.886682124997606,
+      "error": null
+    },
+    {
+      "id": "lowercase-sms",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Devin', 'Carlsbad Coffee Shop', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.582814292007242,
+      "error": null
+    },
+    {
+      "id": "first-real-note",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true,
+        "circle:Joseph": true,
+        "circle:EJ": true,
+        "circle:Mateo": true
+      },
+      "misses": [
+        "place: expected None, got 'Carlsbad Tennis Center'",
+        "links: expected [('Joseph', 'ASU', 'FREQUENTS')], got [('Joseph', 'Carlsbad Tennis Center', 'MET_AT'), ('EJ', 'Carlsbad Tennis Center', 'MET_AT'), ('Mateo', 'Carlsbad Tennis Center', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          3,
+          3,
+          3
+        ],
+        "links": [
+          0,
+          3,
+          1
+        ]
+      },
+      "seconds": 10.790213208005298,
+      "error": null
+    },
+    {
+      "id": "sister-lives-in",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true,
+        "circle:Maya": true
+      },
+      "misses": [
+        "place: expected None, got 'Carlsbad'",
+        "links: expected [('Maya', 'Leucadia', 'LIVES_IN')], got [('Maya', 'Carlsbad', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          1
+        ]
+      },
+      "seconds": 5.87359191699943,
+      "error": null
+    },
+    {
+      "id": "works-at",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Priya', 'Northwind', 'WORKED_AT')], got [('Priya', 'Blue Bottle', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          1
+        ]
+      },
+      "seconds": 5.115355665999232,
+      "error": null
+    },
+    {
+      "id": "two-people-yesterday",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Sam', 'Pizza Port', 'MET_AT'), ('Jordan', 'Pizza Port', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 7.594400583009701,
+      "error": null
+    },
+    {
+      "id": "ask-person",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got 'Carlsbad Coffee Shop'",
+        "links: expected [], got [('Devin', 'Carlsbad Coffee Shop', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 6.200951124992571,
+      "error": null
+    },
+    {
+      "id": "ask-place",
+      "checks": {
+        "intent": true,
+        "people": false,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "people: expected [], got ['Oceanside Gym']",
+        "place: expected 'Oceanside Gym', got None",
+        "links: expected [], got [('Oceanside Gym', 'Oceanside Gym', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          0,
+          1,
+          0
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 4.9677510420006,
+      "error": null
+    },
+    {
+      "id": "this-morning",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Tara', 'Oceanside Gym', 'WORKED_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 6.088982250003028,
+      "error": null
+    },
+    {
+      "id": "the-place",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Marcus', 'The Lost Abbey', 'MET_AT'), ('Lena', 'The Lost Abbey', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 8.01090199999453,
+      "error": null
+    },
+    {
+      "id": "old-coworker",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Kevin', \"Trader Joe's\", 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.161150416010059,
+      "error": null
+    },
+    {
+      "id": "in-a-town",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Nina', 'Del Mar Beach', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 4.944703333007055,
+      "error": null
+    },
+    {
+      "id": "initials-and-library",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('AJ', 'UCSD Library', 'MET_AT'), ('Riya', 'UCSD Library', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 7.594388541998342,
+      "error": null
+    },
+    {
+      "id": "full-name",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Chris Nguyen', 'Hera Hub', 'WORKED_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.0204174170066835,
+      "error": null
+    },
+    {
+      "id": "no-place",
+      "checks": {
+        "intent": false,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "intent: expected log, got ask",
+        "place: expected None, got 'Carlsbad Coffee Shop'",
+        "links: expected [], got [('Devin', 'Carlsbad Coffee Shop', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.899886166007491,
+      "error": null
+    },
+    {
+      "id": "park",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Henry', 'Poinsettia Park', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.104335083000478,
+      "error": null
+    },
+    {
+      "id": "study-and-job",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Ana', 'campus bookstore', 'WORKED_AT')], got [('Ana', 'Geisel', 'MET_AT'), ('Ana', 'campus bookstore', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          2,
+          1
+        ]
+      },
+      "seconds": 6.132787666996592,
+      "error": null
+    },
+    {
+      "id": "three-known",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got 'Carlsbad Coffee Shop'",
+        "links: expected [], got [('Maya', 'Carlsbad Coffee Shop', 'MET_AT'), ('Devin', 'Carlsbad Coffee Shop', 'MET_AT'), ('Priya', 'Carlsbad Coffee Shop', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          3,
+          3,
+          3
+        ],
+        "links": [
+          0,
+          3,
+          0
+        ]
+      },
+      "seconds": 10.498480750000454,
+      "error": null
+    },
+    {
+      "id": "clock-minutes",
+      "checks": {
+        "intent": false,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "intent: expected log, got ask",
+        "place: expected None, got 'Carlsbad Coffee Shop'",
+        "links: expected [], got [('Elena', 'Carlsbad Coffee Shop', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.820940499994322,
+      "error": null
+    },
+    {
+      "id": "last-night",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Tara', 'Oceanside Gym', 'WORKED_AT'), ('John', 'Oceanside Gym', 'WORKED_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 8.043092625011923,
+      "error": null
+    },
+    {
+      "id": "neighbor",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got 'neighborhood'",
+        "links: expected [], got [('Dave', 'neighborhood', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 4.683124083996518,
+      "error": null
+    },
+    {
+      "id": "frequents-routine",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Sofia', 'Mesa Rim', 'FREQUENTS')], got [('Sofia', 'Mesa Rim', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          1
+        ]
+      },
+      "seconds": 5.5236899579904275,
+      "error": null
+    },
+    {
+      "id": "remote-lives-in",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got 'Zoom'",
+        "links: expected [('Rahul', 'Bangalore', 'LIVES_IN')], got [('Rahul', 'Zoom', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          1
+        ]
+      },
+      "seconds": 4.702508542002761,
+      "error": null
+    },
+    {
+      "id": "brunch-pair",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Hannah', 'Lofty Coffee', 'MET_AT'), ('Sam', 'Lofty Coffee', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 7.929350332997274,
+      "error": null
+    },
+    {
+      "id": "surf",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Kai', 'Tamarack', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.272357042005751,
+      "error": null
+    },
+    {
+      "id": "title",
+      "checks": {
+        "intent": false,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "intent: expected log, got ask",
+        "place: expected None, got 'Office'",
+        "links: expected [], got [('Professor Lee', 'Office', 'WORKED_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 6.8272873329988215,
+      "error": null
+    },
+    {
+      "id": "volunteer",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Grace', 'food bank', 'LIVES_IN'), ('Tom', 'food bank', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 10.10141441700398,
+      "error": null
+    },
+    {
+      "id": "introduced",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Devin', 'Communal Coffee', 'MET_AT'), ('Priya', 'Communal Coffee', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 10.924328458000673,
+      "error": null
+    },
+    {
+      "id": "nobody",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "when": true
+      },
+      "misses": [],
+      "counts": {
+        "people": [
+          0,
+          0,
+          0
+        ],
+        "links": [
+          0,
+          0,
+          0
+        ]
+      },
+      "seconds": 2.4983088329900056,
+      "error": null
+    },
+    {
+      "id": "ask-work",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got 'Carlsbad Coffee Shop'",
+        "links: expected [], got [('Tara', 'Carlsbad Coffee Shop', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 8.50910512500559,
+      "error": null
+    },
+    {
+      "id": "ask-remind",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Maya', 'null', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 6.625846625000122,
+      "error": null
+    },
+    {
+      "id": "stadium",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Jess', 'Petco Park', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.697401416997309,
+      "error": null
+    },
+    {
+      "id": "facetime",
+      "checks": {
+        "intent": false,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "intent: expected log, got ask",
+        "place: expected None, got 'Facetime'",
+        "links: expected [], got [('Leo', 'Facetime', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 6.979084834005334,
+      "error": null
+    },
+    {
+      "id": "best-friend-8pm",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true,
+        "circle:Devin": true
+      },
+      "misses": [
+        "links: expected [], got [('Devin', 'Sushi Ota', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 8.818331000002217,
+      "error": null
+    },
+    {
+      "id": "two-ties",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": true,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got 'Qualcomm'"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          2,
+          2,
+          2
+        ]
+      },
+      "seconds": 8.83481512501021,
+      "error": null
+    },
+    {
+      "id": "ben-and-i",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Ben', 'Torrey Pines', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 6.25946520800062,
+      "error": null
+    },
+    {
+      "id": "his-place",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": false,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "place: expected None, got \"Noah's place\"",
+        "links: expected [], got [('Noah', \"Noah's place\", 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.802704290996189,
+      "error": null
+    },
+    {
+      "id": "title-ms",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Ms. Rivera', 'Price Center', 'LIVES_IN')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          0
+        ]
+      },
+      "seconds": 5.896988624997903,
+      "error": null
+    },
+    {
+      "id": "yesterday-7pm",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [], got [('Tyler', 'Home', 'MET_AT'), ('Brandon', 'Home', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          2,
+          2,
+          2
+        ],
+        "links": [
+          0,
+          2,
+          0
+        ]
+      },
+      "seconds": 8.830340166998212,
+      "error": null
+    },
+    {
+      "id": "pier-routine",
+      "checks": {
+        "intent": true,
+        "people": true,
+        "place": true,
+        "links": false,
+        "when": true
+      },
+      "misses": [
+        "links: expected [('Zoe', 'Oceanside Pier', 'FREQUENTS')], got [('Zoe', 'Oceanside Pier', 'MET_AT')]"
+      ],
+      "counts": {
+        "people": [
+          1,
+          1,
+          1
+        ],
+        "links": [
+          0,
+          1,
+          1
+        ]
+      },
+      "seconds": 7.259056499999133,
+      "error": null
+    }
+  ]
+}

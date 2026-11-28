@@ -1,0 +1,40 @@
+{"id": "spec-example", "note": "Met Alex at Mantra Sukha Tea Lounge at 9am, he's building robotics", "expect": {"people": ["Alex"], "place": "Mantra Sukha Tea Lounge", "when": {"day": 0, "hour": 9}}}
+{"id": "lowercase-sms", "note": "coffee w devin at carlsbad coffee shop", "known": ["Devin"], "expect": {"people": ["Devin"], "place": "Carlsbad Coffee Shop"}}
+{"id": "first-real-note", "note": "I met with my friends Joseph, EJ, and Mateo. We played tennis together! Joseph goes to ASU, I picked him up on the way to Tennis and we drove there together.", "expect": {"people": ["Joseph", "EJ", "Mateo"], "links": [["Joseph", "ASU", "FREQUENTS"]], "circles": {"Joseph": "friend", "EJ": "friend", "Mateo": "friend"}}}
+{"id": "sister-lives-in", "note": "Dinner with my sister Maya, she lives in Leucadia now", "expect": {"people": ["Maya"], "links": [["Maya", "Leucadia", "LIVES_IN"]], "circles": {"Maya": "family"}}}
+{"id": "works-at", "note": "Ran into Priya at Blue Bottle, she works at Northwind", "expect": {"people": ["Priya"], "place": "Blue Bottle", "links": [["Priya", "Northwind", "WORKED_AT"]]}}
+{"id": "two-people-yesterday", "note": "Lunch with Sam and Jordan at Pizza Port yesterday", "expect": {"people": ["Sam", "Jordan"], "place": "Pizza Port", "when": {"day": -1, "hour": null}}}
+{"id": "ask-person", "note": "what's new with Devin?", "known": ["Devin"], "expect": {"intent": "ask", "people": ["Devin"]}}
+{"id": "ask-place", "note": "who do I know at Oceanside Gym?", "expect": {"intent": "ask", "people": [], "place": "Oceanside Gym"}}
+{"id": "this-morning", "note": "Saw Tara at Oceanside Gym this morning", "known": ["Tara"], "expect": {"people": ["Tara"], "place": "Oceanside Gym", "when": {"day": 0, "hour": null}}}
+{"id": "the-place", "note": "Grabbed drinks with Marcus and his girlfriend Lena at The Lost Abbey", "expect": {"people": ["Marcus", "Lena"], "place": "The Lost Abbey"}}
+{"id": "old-coworker", "note": "Bumped into my old coworker Kevin at Trader Joe's", "expect": {"people": ["Kevin"], "place": "Trader Joe's"}}
+{"id": "in-a-town", "note": "Long walk with Nina along the beach in Del Mar, she's training for the LA marathon", "expect": {"people": ["Nina"], "place": "Del Mar"}}
+{"id": "initials-and-library", "note": "hung out with AJ and Riya at the UCSD library", "expect": {"people": ["AJ", "Riya"], "place": "UCSD library"}}
+{"id": "full-name", "note": "Met Chris Nguyen at a startup meetup at Hera Hub, he's raising a seed round", "expect": {"people": ["Chris Nguyen"], "place": "Hera Hub"}}
+{"id": "no-place", "note": "texted Devin happy birthday", "known": ["Devin"], "expect": {"people": ["Devin"]}}
+{"id": "park", "note": "Played pickleball with Henry at Poinsettia Park", "expect": {"people": ["Henry"], "place": "Poinsettia Park"}}
+{"id": "study-and-job", "note": "Studying at Geisel with Ana, she works at the campus bookstore", "expect": {"people": ["Ana"], "place": "Geisel", "links": [["Ana", "campus bookstore", "WORKED_AT"]]}}
+{"id": "three-known", "note": "Ate dinner with Maya, Devin and Priya", "known": ["Maya", "Devin", "Priya"], "expect": {"people": ["Maya", "Devin", "Priya"]}}
+{"id": "clock-minutes", "note": "Coffee with Elena at 7:30am before work", "expect": {"people": ["Elena"], "when": {"day": 0, "hour": 7}}}
+{"id": "last-night", "note": "Saw Tara and John at Oceanside Gym last night", "known": ["Tara", "John"], "expect": {"people": ["Tara", "John"], "place": "Oceanside Gym", "when": {"day": -1, "hour": null}}}
+{"id": "neighbor", "note": "Met my neighbor Dave, he just moved in next door", "expect": {"people": ["Dave"]}}
+{"id": "frequents-routine", "note": "Climbing at Mesa Rim with Sofia, she goes there every Tuesday night", "expect": {"people": ["Sofia"], "place": "Mesa Rim", "links": [["Sofia", "Mesa Rim", "FREQUENTS"]]}}
+{"id": "remote-lives-in", "note": "Zoom call with Rahul, he lives in Bangalore", "expect": {"people": ["Rahul"], "links": [["Rahul", "Bangalore", "LIVES_IN"]]}}
+{"id": "brunch-pair", "note": "Brunch at Lofty Coffee with Hannah and her brother Sam", "expect": {"people": ["Hannah", "Sam"], "place": "Lofty Coffee"}}
+{"id": "surf", "note": "Went surfing with Kai at Tamarack this morning", "expect": {"people": ["Kai"], "place": "Tamarack", "when": {"day": 0, "hour": null}}}
+{"id": "title", "note": "Office hours with Professor Lee, she said my project is publishable", "expect": {"people": ["Lee"]}}
+{"id": "volunteer", "note": "Volunteered at the food bank with Grace and Tom", "expect": {"people": ["Grace", "Tom"], "place": "food bank"}}
+{"id": "introduced", "note": "Introduced Devin to Priya at Communal Coffee", "known": ["Devin", "Priya"], "expect": {"people": ["Devin", "Priya"], "place": "Communal Coffee"}}
+{"id": "nobody", "note": "nothing much today, just studied", "expect": {"people": []}}
+{"id": "ask-work", "note": "Where does Tara work?", "known": ["Tara"], "expect": {"intent": "ask", "people": ["Tara"]}}
+{"id": "ask-remind", "note": "remind me what Maya wanted for her birthday", "known": ["Maya"], "expect": {"intent": "ask", "people": ["Maya"]}}
+{"id": "stadium", "note": "Met Jess at the Padres game at Petco Park", "expect": {"people": ["Jess"], "place": "Petco Park"}}
+{"id": "facetime", "note": "Facetimed Leo, he got into Stanford!", "expect": {"people": ["Leo"]}}
+{"id": "best-friend-8pm", "note": "Dinner at Sushi Ota with my best friend Devin at 8pm", "known": ["Devin"], "expect": {"people": ["Devin"], "place": "Sushi Ota", "when": {"day": 0, "hour": 20}, "circles": {"Devin": "close"}}}
+{"id": "two-ties", "note": "Met Olivia, she works at Qualcomm and lives in Carmel Valley", "expect": {"people": ["Olivia"], "links": [["Olivia", "Qualcomm", "WORKED_AT"], ["Olivia", "Carmel Valley", "LIVES_IN"]]}}
+{"id": "ben-and-i", "note": "Ben and I went hiking at Torrey Pines", "expect": {"people": ["Ben"], "place": "Torrey Pines"}}
+{"id": "his-place", "note": "Practiced guitar with Noah at his place", "expect": {"people": ["Noah"]}}
+{"id": "title-ms", "note": "Coffee chat with Ms. Rivera at the Price Center", "expect": {"people": ["Rivera"], "place": "Price Center"}}
+{"id": "yesterday-7pm", "note": "Watched the game with Tyler and Brandon yesterday at 7pm", "expect": {"people": ["Tyler", "Brandon"], "when": {"day": -1, "hour": 19}}}
+{"id": "pier-routine", "note": "Met Zoe at Oceanside Pier, she runs there every morning", "expect": {"people": ["Zoe"], "place": "Oceanside Pier", "links": [["Zoe", "Oceanside Pier", "FREQUENTS"]]}}
