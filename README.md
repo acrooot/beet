@@ -374,6 +374,16 @@ scored yet. Claude hasn't been measured here; with an API key, one command adds 
 app and key, no volume, no real data, reset whenever it restarts. It includes a sample
 contacts file to try the import. Deploy it with `fly deploy -c fly.seed.toml`.
 
+Give it a fixed key, or it makes a new one each time it wakes (its data lives in `/tmp`) and
+old links stop working:
+
+```bash
+fly secrets set BEET_TOKEN=<some-key> -c fly.seed.toml
+```
+
+Then send friends `https://beet-seed.fly.dev/#key=<some-key>`, which signs them straight in.
+The repo itself is public at https://github.com/acrooot/beet.
+
 ## Development
 
 ```bash
