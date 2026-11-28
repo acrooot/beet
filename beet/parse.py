@@ -187,8 +187,11 @@ _STOP = set(
     Had Ran Saw Caught Grabbed Bumped Just Talked Chatted Coffee Lunch Dinner Drinks Breakfast With And
     At On In Into Spoke Called Texted Monday Tuesday Wednesday Thursday Friday Saturday Sunday New Quick
     Great Finally Got Introduced Went Hung Played We She He They Her His Their Who What When Where Did
-    Tell Remind How Is Was Were Ask Asked Also Then Later Hi Hey Ok Okay""".split()
+    Tell Remind How Is Was Were Ask Asked Also Then Later Hi Hey Ok Okay January February March April
+    May June July August September October November December Christmas Thanksgiving Easter""".split()
 )
+# A capitalized word right after these is a thing or a place ("the Carlsbad half", "in Encinitas").
+_NOT_A_PERSON_AFTER = ("the", "in", "on", "from", "near", "around", "to the")
 _ROLES = (
     "sister brother mom dad mother father wife husband partner cousin aunt uncle grandma grandpa "
     "co-owner owner founder manager coach trainer barista investor designer engineer doctor neighbor "
@@ -221,6 +224,8 @@ def heuristic_parse(text: str, known: list[dict], known_places: list[str] = ()) 
         starts_sentence = m.start() == 0 or text[: m.start()].rstrip().endswith((".", "!", "?"))
         if starts_sentence and words[0].lower().endswith(("ing", "ed", "ly")):
             words = words[1:]  # "Training for a marathon." — capitalized, but not a name
+        if text[: m.start()].lower().rstrip().endswith(_NOT_A_PERSON_AFTER):
+            continue
         words = [w for w in words if w not in _STOP and w not in place_words]
         candidate = " ".join(words)
         if candidate and not any(candidate.lower() == n.lower() for n in names):

@@ -62,6 +62,12 @@ def test_heuristic_matches_known_people_in_lowercase_texts():
     assert [m.name for m in p.people] == ["Devin"]
 
 
+def test_heuristic_ignores_months_and_named_things():
+    p = heuristic_parse("Bumped into Tara at Oceanside Gym, she's running the Carlsbad half in March", known=[])
+    assert [m.name for m in p.people] == ["Tara"]
+    assert p.place == "Oceanside Gym"
+
+
 def test_heuristic_detects_questions():
     assert heuristic_parse("what's new with Devin?", known=[]).intent == "ask"
     assert heuristic_parse("remind me about Tara", known=[]).intent == "ask"
