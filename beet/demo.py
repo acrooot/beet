@@ -12,7 +12,7 @@ PEOPLE = [
     ("Maya", "sister", "family", 7, 30, 5, "Encinitas Farmers Market",
      ["Sunday market with Maya", "Maya made her famous peach galette", "Walked the bluffs with Maya"],
      ["wants to take a ceramics class", "training her puppy, Miso"]),
-    ("Devin", "college roommate", "close", 6, 12, 19, "Carlsbad Coffee Shop",
+    ("Devin", "friend", "friend", 6, 12, 19, "Carlsbad Coffee Shop",
      ["Coffee with Devin at Carlsbad Coffee Shop", "Devin showed me his studio sketches"],
      ["leaving his job to start a design studio"]),
     ("Priya", "Devin's friend, product lead at Northwind", "friend", 10, 4, 12, "Carlsbad Coffee Shop",
