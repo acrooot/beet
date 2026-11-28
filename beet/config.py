@@ -20,8 +20,10 @@ class Settings:
     owner_phones: frozenset[str]
     sms_number: str | None
     tz: tzinfo
+    host: str
     port: int
     demo: bool
+    hosted: bool  # running on a server rather than your own computer
 
     @property
     def db_path(self) -> Path:
@@ -68,6 +70,8 @@ def load_settings() -> Settings:
         ),
         sms_number=env.get("BEET_SMS_NUMBER") or None,
         tz=ZoneInfo(tz_name) if tz_name else datetime.now().astimezone().tzinfo,
+        host=env.get("BEET_HOST", "127.0.0.1"),
         port=int(env.get("BEET_PORT", "8000")),
         demo=env.get("BEET_DEMO") == "1",
+        hosted=bool(env.get("FLY_APP_NAME")),
     )

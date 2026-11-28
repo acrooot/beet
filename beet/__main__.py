@@ -28,7 +28,11 @@ def main() -> None:
         f" · Data: {settings.db_path}\n",
         flush=True,
     )
-    uvicorn.run(app, host="127.0.0.1", port=settings.port, log_level="warning", proxy_headers=True)
+    # Fly's proxy connects from its own network, so trust its forwarded headers when hosted.
+    uvicorn.run(
+        app, host=settings.host, port=settings.port, log_level="warning",
+        proxy_headers=True, forwarded_allow_ips="*" if settings.hosted else "127.0.0.1",
+    )
 
 
 if __name__ == "__main__":

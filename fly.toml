@@ -1,0 +1,28 @@
+app = "beet-acrooot"
+primary_region = "lax"
+
+[env]
+  BEET_TZ = "America/Los_Angeles"
+
+[[mounts]]
+  source = "beet_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when idle and wakes on the next request (a text, the Shortcut, the app) in ~1s.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -69,6 +69,22 @@ verification) before they deliver app-sent texts, and that takes days. Until it'
 your texts *in* are remembered, but Beet's replies may be filtered. The Shortcut has no such
 limit, so use it tonight and start the registration in Twilio now.
 
+## Live on Fly.io
+
+Beet runs at a permanent address on [Fly.io](https://fly.io), so your Mac can sleep. The
+machine sleeps when idle and wakes in about a second on the next request. The SQLite file
+lives on an encrypted 1 GB volume with daily snapshots.
+
+```bash
+fly deploy                                         # ship changes
+fly secrets set ANTHROPIC_API_KEY=sk-ant-...       # turn on Claude
+fly secrets set TWILIO_AUTH_TOKEN=... BEET_OWNER_PHONES=+1... BEET_SMS_NUMBER=+1...
+fly logs                                           # watch it
+```
+
+Use your Fly URL wherever this guide says `<your-tunnel>` (the Shortcut, the Twilio
+webhook). The sign-in key is the `BEET_TOKEN` secret, the same as `~/.beet/token`.
+
 ## How it works
 
 ```mermaid
@@ -106,8 +122,6 @@ The earlier single-file React prototype lives in `prototype/`.
 
 ## Next steps
 
-- **Always on:** deploy to Fly.io with a volume for the SQLite file, or use a named
-  Cloudflare Tunnel on your own domain, so the URL never changes.
 - **An extraction eval:** a labeled set of real-style notes, scored on names, facts and
   dates, to measure prompt and model changes instead of guessing.
 - **Morning texts:** once A2P registration clears, send the day's nudge proactively.

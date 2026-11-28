@@ -199,7 +199,7 @@
 <div class="gate" id="gate" hidden>
   <form id="gate-form">
     <div class="mark"><i></i>beet</div>
-    <p>Enter your key. It's printed in the terminal when Beet starts.</p>
+    <p>Enter your key to open your garden.</p>
     <input id="gate-key" type="password" autocomplete="current-password" placeholder="Your key" aria-label="Your key">
     <div class="err" id="gate-err"></div>
   </form>
@@ -438,7 +438,8 @@
   function renderFoot() {
     const c = state.channels, bits = [];
     if (c.sms && c.sms_number) bits.push(`Text <b>${esc(c.sms_number)}</b> to remember someone.`);
-    bits.push("Private to you: everything lives in one file on your own computer." + (c.ai ? " Claude reads each note to understand it." : ""));
+    const where = c.hosted ? "your own private server, behind your key" : "your own computer";
+    bits.push(`Private to you: everything lives in one file on ${where}.` + (c.ai ? " Claude reads each note to understand it." : ""));
     $("#foot").innerHTML = bits.join("<br>");
     $("#hint").textContent = window.matchMedia("(hover: hover)").matches ? "press / to write" : "";
   }

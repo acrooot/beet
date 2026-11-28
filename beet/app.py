@@ -132,7 +132,8 @@ def create_app(settings: Settings | None = None, reader: ClaudeReader | None = N
                             "done_label": "Done" if n.follow_up_id else "Reached out"},
             "people": [person_view(p, now) for p in store.people()],
             "moments": store.moments(limit=40),
-            "channels": {"ai": brain.reader is not None, "sms": settings.sms_enabled, "sms_number": settings.sms_number},
+            "channels": {"ai": brain.reader is not None, "sms": settings.sms_enabled,
+                         "sms_number": settings.sms_number, "hosted": settings.hosted},
         }
 
     @app.get("/api/state", dependencies=[Depends(authorized)])

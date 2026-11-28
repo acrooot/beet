@@ -22,7 +22,7 @@ def settings(tmp_path, **overrides) -> Settings:
     base = dict(
         data_dir=tmp_path, token=TOKEN, ai_enabled=False, model="claude-opus-5-5",
         twilio_auth_token=TWILIO, owner_phones=frozenset({OWNER}), sms_number=None,
-        tz=TZ, port=8000, demo=False,
+        tz=TZ, host="127.0.0.1", port=8000, demo=False, hosted=False,
     )
     return Settings(**{**base, **overrides})
 
