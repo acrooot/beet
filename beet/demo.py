@@ -1,0 +1,59 @@
+"""A sample garden for screenshots and demos (`make demo`). Never touches your real data."""
+
+from __future__ import annotations
+
+from datetime import timedelta, timezone
+
+from .brain import Brain
+
+PEOPLE = [
+    # name, relation, circle, every_n_days, count, days_since_last, place, moments, facts
+    ("Maya", "sister", "family", 7, 30, 5, "Encinitas Farmers Market",
+     ["Sunday market with Maya", "Maya made her famous peach galette", "Walked the bluffs with Maya"],
+     ["wants to take a ceramics class", "training her puppy, Miso"]),
+    ("Devin", "college roommate", "close", 6, 12, 19, "Carlsbad Coffee Shop",
+     ["Coffee with Devin at Carlsbad Coffee Shop", "Devin showed me his studio sketches"],
+     ["leaving his job to start a design studio"]),
+    ("Priya", "Devin's friend, product lead at Northwind", "friend", 10, 4, 12, "Carlsbad Coffee Shop",
+     ["Bouldering with Priya", "Priya lent me her favorite book on craft"],
+     ["just got into bouldering"]),
+    ("Tara", "owner of Oceanside Gym", "acquaintance", 0, 1, 3, "Oceanside Gym",
+     ["Met Tara after the morning spin class"], ["grew up in Kauai"]),
+    ("John", "co-owner of Oceanside Gym", "acquaintance", 0, 1, 3, "Oceanside Gym",
+     ["John showed me the new trail running group"], ["into trail running"]),
+]
+
+
+def seed_demo(brain: Brain) -> None:
+    store = brain.store
+    if store.people():
+        return
+    now = brain.now()
+    with store.tx() as db:
+        for name, relation, circle, every, count, since, place, summaries, facts in PEOPLE:
+            pid = None
+            for i in range(count):
+                when = now - timedelta(days=since + every * (count - 1 - i), hours=i % 5)
+                summary = summaries[i % len(summaries)]
+                mid = db.execute(
+                    "INSERT INTO moments (raw, summary, place, occurred_at, source) VALUES (?, ?, ?, ?, 'demo')",
+                    (summary, summary, place, when.astimezone(timezone.utc).isoformat(timespec="seconds")),
+                ).lastrowid
+                if pid is None:
+                    pid = store.add_person(db, name, relation, circle, mid)
+                db.execute("INSERT INTO moment_people VALUES (?, ?)", (mid, pid))
+            for fact in facts:
+                db.execute(
+                    "INSERT INTO facts (person_id, text, created_at) VALUES (?, ?, ?)",
+                    (pid, fact, now.isoformat(timespec="seconds")),
+                )
+            if name == "Maya":
+                db.execute(
+                    "INSERT INTO follow_ups (person_id, text, due, created_at) VALUES (?, ?, ?, ?)",
+                    (pid, "Maya's birthday", (now + timedelta(days=2)).date().isoformat(), now.isoformat()),
+                )
+            if name == "Devin":
+                db.execute(
+                    "INSERT INTO follow_ups (person_id, text, created_at) VALUES (?, ?, ?)",
+                    (pid, "Ask Devin how the studio launch went", now.isoformat()),
+                )

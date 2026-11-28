@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Beet</title>
+<meta name="description" content="A living garden for the people in your life.">
+<meta name="theme-color" content="#1a050a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff4f6" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Beet">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-a: #ffffff; --bg-b: #fff0f3; --bg-c: #f1bccb; --glow: rgba(138, 28, 56, 0.16);
+    --ink: #2b0a14; --muted: rgba(43, 10, 20, 0.58); --faint: rgba(43, 10, 20, 0.34);
+    --accent: #b3214a; --accent-soft: rgba(179, 33, 74, 0.10);
+    --line: rgba(43, 10, 20, 0.10); --glass: rgba(255, 255, 255, 0.55); --glass-line: rgba(255, 255, 255, 0.8);
+    --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-a: #4a0e1e; --bg-b: #1a050a; --bg-c: #000000; --glow: rgba(255, 92, 135, 0.14);
+      --ink: #fbeef1; --muted: rgba(251, 238, 241, 0.6); --faint: rgba(251, 238, 241, 0.32);
+      --accent: #ff7a9c; --accent-soft: rgba(255, 122, 156, 0.12);
+      --line: rgba(255, 255, 255, 0.09); --glass: rgba(255, 255, 255, 0.05); --glass-line: rgba(255, 255, 255, 0.10);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100dvh; color: var(--ink); font: 400 16px/1.55 var(--sans);
+    background: var(--bg-b) linear-gradient(135deg, var(--bg-a) 0%, var(--bg-b) 55%, var(--bg-c) 100%) fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ""; position: fixed; inset: -20vmax auto auto -20vmax; width: 60vmax; height: 60vmax;
+    background: radial-gradient(circle, var(--glow), transparent 65%); pointer-events: none; z-index: -1;
+    animation: breathe 14s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { transform: translate(4vmax, 3vmax) scale(1.08); } }
+  ::selection { background: var(--accent-soft); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  a, .link { color: var(--accent); text-decoration: none; cursor: pointer; }
+  .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  [hidden] { display: none !important; }
+
+  .wrap {
+    max-width: 620px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column;
+    padding: calc(22px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom));
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .mark { font: italic 26px/1 var(--serif); letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .mark i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
+  .whisper { font-size: 12px; color: var(--faint); letter-spacing: 0.02em; }
+
+  main { flex: 1; }
+  .view { animation: rise 0.45s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+  /* The one thing worth your attention */
+  .nudge { margin: 9vh 0 0; }
+  .nudge .line { font: 400 clamp(30px, 6.4vw, 44px)/1.12 var(--serif); letter-spacing: -0.015em; margin: 0; text-wrap: balance; }
+  .nudge .sub { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
+  .nudge .acts { display: flex; gap: 8px; margin-top: 18px; }
+  .pill {
+    font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); transition: all .2s;
+  }
+  .pill:hover { color: var(--ink); border-color: var(--faint); }
+  .pill.primary { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .quiet { margin: 9vh 0 0; font: 400 clamp(30px, 6.4vw, 44px)/1.12 var(--serif); color: var(--muted); letter-spacing: -0.015em; text-wrap: balance; }
+  .quiet em { color: var(--ink); font-style: italic; }
+
+  /* The field */
+  .field { position: relative; margin-top: 44px; }
+  .field textarea {
+    width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent; color: var(--ink);
+    font: 400 24px/1.35 var(--serif); padding: 6px 48px 14px 0; min-height: 52px; caret-color: var(--accent);
+  }
+  .field textarea::placeholder { color: var(--faint); font-style: italic; }
+  .field::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line);
+  }
+  .field::before {
+    content: ""; position: absolute; left: 0; bottom: 0; height: 1px; width: 0; z-index: 1;
+    background: linear-gradient(90deg, var(--accent), transparent); transition: width .6s cubic-bezier(.2, .8, .2, 1);
+  }
+  .field:focus-within::before { width: 100%; }
+  .send {
+    position: absolute; right: 0; bottom: 12px; width: 36px; height: 36px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--accent); color: #fff;
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent);
+    opacity: 0; transform: scale(.6); pointer-events: none; transition: all .25s cubic-bezier(.2, .8, .2, 1);
+  }
+  .send.on { opacity: 1; transform: none; pointer-events: auto; }
+  .send svg { width: 17px; height: 17px; }
+  .busy .send { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(.88); opacity: .7; } }
+
+  .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; min-height: 0; }
+  .chip {
+    font-size: 13px; padding: 5px 12px 5px 9px; border-radius: 999px; background: var(--glass);
+    border: 1px solid var(--glass-line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    color: var(--ink); animation: rise .25s both;
+  }
+  .chip span { color: var(--muted); }
+
+  .reply { margin: 18px 0 0; font: italic 20px/1.4 var(--serif); color: var(--accent); min-height: 0; text-wrap: pretty; }
+  .reply.ask { font-size: 24px; font-style: normal; color: var(--ink); }
+  .reply:empty { margin: 0; }
+  .reply.show { animation: rise .5s both; }
+
+  /* Lately */
+  .lately { margin-top: 56px; }
+  .label { font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin: 30px 0 6px; }
+  .lately ol { list-style: none; margin: 0; padding: 0; }
+  .lately li {
+    display: flex; gap: 14px; justify-content: space-between; align-items: baseline; padding: 11px 0;
+    border-bottom: 1px solid var(--line); font-size: 15.5px;
+  }
+  .lately li:last-child { border-bottom: 0; }
+  .lately li.fresh { animation: fresh 2.4s ease-out; }
+  @keyframes fresh { from { background: var(--accent-soft); } }
+  .lately .meta { font-size: 12px; color: var(--faint); white-space: nowrap; text-align: right; }
+
+  /* A person */
+  .back { font-size: 13px; color: var(--muted); margin-top: 6vh; display: inline-flex; gap: 6px; }
+  .back:hover { color: var(--ink); }
+  .who { margin-top: 26px; }
+  .who .plant { font-size: 44px; line-height: 1; }
+  .who h1 { font: 400 clamp(44px, 9vw, 60px)/1 var(--serif); letter-spacing: -0.02em; margin: 14px 0 6px; }
+  .who .rel { color: var(--muted); font-size: 16px; }
+  .who .growth { margin-top: 14px; font-size: 13px; color: var(--faint); }
+  .card {
+    margin-top: 22px; padding: 16px 18px; border-radius: 18px; background: var(--glass);
+    border: 1px solid var(--glass-line); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  }
+  .card .label { margin: 0 0 8px; }
+  .card ul { margin: 0; padding: 0; list-style: none; }
+  .card li { padding: 4px 0; font-size: 15.5px; display: flex; gap: 10px; align-items: baseline; }
+  .card li::before { content: "·"; color: var(--accent); }
+  .card li.todo::before { content: none; }
+  .tick {
+    width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; transform: translateY(2px);
+    transition: all .2s;
+  }
+  .tick:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .timeline li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .timeline li:last-child { border-bottom: 0; }
+  .timeline time { color: var(--faint); font-size: 12.5px; padding-top: 2px; }
+  .timeline small { color: var(--faint); }
+  .forget { margin-top: 40px; font-size: 13px; color: var(--faint); }
+  .forget:hover { color: var(--accent); }
+  .forget.arm { color: var(--accent); }
+
+  footer { margin-top: 64px; font-size: 12px; color: var(--faint); line-height: 1.7; }
+  footer b { font-weight: 500; color: var(--muted); }
+
+  /* Gate */
+  .gate { display: grid; place-items: center; min-height: 100dvh; padding: 24px; }
+  .gate form { width: min(360px, 100%); text-align: center; }
+  .gate .mark { justify-content: center; font-size: 42px; }
+  .gate p { color: var(--muted); font-size: 14px; margin: 14px 0 28px; }
+  .gate input {
+    width: 100%; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--glass-line); outline: 0;
+    background: var(--glass); color: var(--ink); font: 15px var(--sans); text-align: center;
+  }
+  .gate input:focus { border-color: var(--accent); }
+  .gate .err { color: var(--accent); min-height: 20px; margin-top: 10px; font-size: 13px; }
+
+  @media (max-width: 480px) {
+    .field textarea { font-size: 22px; }
+    .timeline li { grid-template-columns: 72px 1fr; }
+    .lately li { flex-direction: column; gap: 2px; }
+    .lately .meta { text-align: left; white-space: normal; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <div class="mark"><i></i>beet</div>
+    <span class="whisper" id="hint"></span>
+  </header>
+  <main id="main"></main>
+  <footer id="foot"></footer>
+</div>
+
+<div class="gate" id="gate" hidden>
+  <form id="gate-form">
+    <div class="mark"><i></i>beet</div>
+    <p>Enter your key. It's printed in the terminal when Beet starts.</p>
+    <input id="gate-key" type="password" autocomplete="current-password" placeholder="Your key" aria-label="Your key">
+    <div class="err" id="gate-err"></div>
+  </form>
+</div>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const main = $("#main");
+  let state = null;
+  let freshId = null;
+  let lastReply = null;
+
+  // ── tiny helpers ────────────────────────────────────────────────────
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayLabel = (iso) => {
+    const d = new Date(iso), diff = Math.round((day(new Date()) - day(d)) / 864e5);
+    if (diff === 0) return "Today";
+    if (diff === 1) return "Yesterday";
+    if (diff < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+    return d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  };
+  const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(" ", "");
+  const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+  const placeholder = () => {
+    const h = new Date().getHours();
+    if (h < 11) return "Who's on your mind this morning?";
+    if (h < 17) return "Who did you cross paths with?";
+    return "Who did you see today?";
+  };
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opts });
+    if (res.status === 401) { showGate(); throw new Error("auth"); }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    return res.json();
+  }
+
+  // Turn the names inside a sentence into gentle links.
+  function linkify(text, people) {
+    let out = String(text), marks = [];
+    [...people].sort((a, b) => b.name.length - a.name.length).forEach((p) => {
+      const re = new RegExp(`\\b${p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+      if (re.test(out)) { out = out.replace(re, (m) => `\u0000${marks.push([p.id, m]) - 1}\u0000`); }
+    });
+    out = esc(out).replace(/\u0000(\d+)\u0000/g, (_, i) => `<a class="link" data-person="${marks[i][0]}">${esc(marks[i][1])}</a>`);
+    const missing = people.filter((p) => !marks.some(([id]) => id === p.id));
+    if (missing.length) out += ` <span style="color:var(--faint)">· ${missing.map((p) => `<a class="link" data-person="${p.id}">${esc(p.name)}</a>`).join(", ")}</span>`;
+    return out;
+  }
+
+  // ── home: one nudge, one field, the recent past ─────────────────────
+  function renderHome() {
+    const people = state.people, moments = state.moments, n = state.nudge;
+    const byId = Object.fromEntries(people.map((p) => [p.id, p]));
+
+    let top;
+    if (n) {
+      const line = n.person_id && byId[n.person_id] ? linkify(n.line, [byId[n.person_id]]) : esc(n.line);
+      top = `<section class="nudge">
+        <p class="line">${line}</p>
+        ${n.sub ? `<p class="sub">${esc(n.sub)}</p>` : ""}
+        <div class="acts">
+          <button class="pill primary" data-nudge="done">${esc(n.done_label)}</button>
+          <button class="pill" data-nudge="later">Later</button>
+        </div></section>`;
+    } else if (!moments.length) {
+      top = `<p class="quiet">Your garden is quiet. <em>Tell Beet about someone you saw today.</em></p>`;
+    } else {
+      top = `<p class="quiet">Nothing needs you right now. <em>Go be with your people.</em></p>`;
+    }
+
+    let lately = "";
+    if (moments.length) {
+      const groups = [];
+      moments.forEach((m) => {
+        const label = dayLabel(m.occurred_at);
+        if (!groups.length || groups.at(-1).label !== label) groups.push({ label, items: [] });
+        groups.at(-1).items.push(m);
+      });
+      lately = `<section class="lately">${groups.map((g) => `
+        <div class="label">${esc(g.label)}</div>
+        <ol>${g.items.map((m) => `
+          <li class="${m.id === freshId ? "fresh" : ""}">
+            <span>${linkify(m.summary, m.people)}</span>
+            <span class="meta">${m.place && !m.summary.toLowerCase().includes(m.place.toLowerCase()) ? esc(m.place) + " · " : ""}${clock(m.occurred_at)}</span>
+          </li>`).join("")}</ol>`).join("")}</section>`;
+    }
+
+    main.innerHTML = `<div class="view">${top}
+      <form class="field" id="field" autocomplete="off">
+        <textarea id="say" rows="1" placeholder="${esc(placeholder())}" enterkeyhint="send" aria-label="Tell Beet about someone"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Remember"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </form>
+      <div class="suggest" id="suggest"></div>
+      <p class="reply ${lastReply?.kind === "ask" ? "ask" : ""} ${lastReply ? "show" : ""}" id="reply">${lastReply ? esc(lastReply.text) : ""}</p>
+      ${lately}
+    </div>`;
+    wireField();
+    lastReply = null;
+  }
+
+  function wireField(prefix = "") {
+    const form = $("#field"), say = $("#say"), send = $("#send"), suggest = $("#suggest");
+    const grow = () => { say.style.height = "auto"; say.style.height = say.scrollHeight + "px"; send.classList.toggle("on", !!say.value.trim()); };
+    say.addEventListener("input", () => {
+      grow();
+      if (!suggest) return;
+      const word = say.value.trim().split(/\s+/).pop().toLowerCase();
+      const hits = word.length >= 2 ? state.people.filter((p) => p.name.toLowerCase().startsWith(word)).slice(0, 3) : [];
+      suggest.innerHTML = hits.map((p) => `<button type="button" class="chip" data-person="${p.id}">${p.emoji} ${esc(p.name)} <span>${esc(p.relation || p.last_seen_ago)}</span></button>`).join("");
+    });
+    say.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+      if (e.key === "Escape") { say.value = ""; grow(); say.blur(); }
+    });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = say.value.trim();
+      if (!text || form.classList.contains("busy")) return;
+      // A bare name opens that person instead of logging a moment.
+      const match = !prefix && state.people.find((p) => p.name.toLowerCase() === text.toLowerCase());
+      if (match) return openPerson(match.id);
+      form.classList.add("busy");
+      try {
+        const res = await api("/api/log", { method: "POST", body: JSON.stringify({ text: prefix + text }) });
+        state = res.state;
+        freshId = res.kind === "log" ? state.moments[0]?.id : null;
+        lastReply = { text: res.reply, kind: res.kind };
+        if (prefix) { const id = currentPerson; lastReply = null; await openPerson(id, true); flash(res.reply); }
+        else { renderHome(); $("#say").focus(); }
+      } catch (err) {
+        if (err.message !== "auth") { form.classList.remove("busy"); flash("Couldn't reach Beet. Your words are still here."); }
+      }
+    });
+  }
+
+  function flash(text) {
+    const r = $("#reply");
+    if (!r) return;
+    r.textContent = text; r.classList.remove("show"); void r.offsetWidth; r.classList.add("show");
+  }
+
+  // ── a person ────────────────────────────────────────────────────────
+  let currentPerson = null;
+  async function openPerson(id, replace = false) {
+    const p = await api(`/api/people/${id}`);
+    currentPerson = id;
+    if (!replace && location.hash !== `#p${id}`) history.pushState({ person: id }, "", `#p${id}`);
+    const growth = [`${p.stage}`, `${p.moments} moment${p.moments === 1 ? "" : "s"}`];
+    if (p.rhythm_days) growth.push(`usually every ${p.rhythm_days} days`);
+    growth.push(`last ${p.last_seen_ago}`);
+
+    main.innerHTML = `<div class="view">
+      <button class="back" id="back">← Garden</button>
+      <section class="who">
+        <div class="plant">${p.emoji}</div>
+        <h1>${esc(p.name)}</h1>
+        ${p.relation ? `<div class="rel">${esc(p.relation)}</div>` : ""}
+        <div class="growth">${growth.map(esc).join(" · ")}</div>
+      </section>
+      ${p.follow_ups.length ? `<div class="card"><div class="label">Next time</div><ul>${p.follow_ups.map((f) => `
+        <li class="todo"><button class="tick" data-follow="${f.id}" aria-label="Mark done"></button><span>${esc(f.text)}${f.due ? ` <span style="color:var(--faint)">· ${shortDate(f.due + "T12:00")}</span>` : ""}</span></li>`).join("")}</ul></div>` : ""}
+      ${p.facts.length ? `<div class="card"><div class="label">What you know</div><ul>${p.facts.map((f) => `<li>${esc(f.text)}</li>`).join("")}</ul></div>` : ""}
+      <form class="field" id="field" autocomplete="off">
+        <textarea id="say" rows="1" placeholder="Add a moment with ${esc(p.name)}…" enterkeyhint="send"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Remember"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </form>
+      <p class="reply" id="reply"></p>
+      <div class="label">Moments</div>
+      <ol class="timeline" style="list-style:none;margin:0;padding:0">${p.timeline.map((m) => `
+        <li><time>${shortDate(m.occurred_at)}</time><span>${linkify(m.summary, m.people.filter((x) => x.id !== p.id))}${m.place && !m.summary.toLowerCase().includes(m.place.toLowerCase()) ? ` <small>· ${esc(m.place)}</small>` : ""}</span></li>`).join("")}</ol>
+      <button class="forget" id="forget">Forget ${esc(p.name)}</button>
+    </div>`;
+    wireField(`With ${p.name}: `);
+    $("#back").onclick = () => history.length > 1 && location.hash ? history.back() : goHome();
+    const forget = $("#forget");
+    forget.onclick = async () => {
+      if (!forget.classList.contains("arm")) {
+        forget.classList.add("arm");
+        forget.textContent = `Tap again to erase everything only about ${p.name}`;
+        setTimeout(() => { forget.classList.remove("arm"); forget.textContent = `Forget ${p.name}`; }, 4000);
+        return;
+      }
+      state = await api(`/api/people/${id}`, { method: "DELETE" });
+      goHome(true);
+    };
+    window.scrollTo({ top: 0 });
+  }
+
+  function goHome(replace) {
+    currentPerson = null;
+    if (location.hash) history[replace ? "replaceState" : "pushState"]({}, "", location.pathname);
+    renderHome();
+  }
+
+  // ── everything else ─────────────────────────────────────────────────
+  document.addEventListener("click", async (e) => {
+    const person = e.target.closest("[data-person]");
+    if (person) { e.preventDefault(); return openPerson(+person.dataset.person); }
+    const nudge = e.target.closest("[data-nudge]");
+    if (nudge && state.nudge) {
+      state = await api(`/api/nudge/${encodeURIComponent(state.nudge.key)}/${nudge.dataset.nudge}`, { method: "POST" });
+      return renderHome();
+    }
+    const tick = e.target.closest("[data-follow]");
+    if (tick) {
+      await api(`/api/follow-ups/${tick.dataset.follow}/done`, { method: "POST" });
+      tick.closest("li").style.opacity = .35;
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const typing = /TEXTAREA|INPUT/.test(document.activeElement?.tagName);
+    if (e.key === "/" && !typing) { e.preventDefault(); $("#say")?.focus(); }
+    if (e.key === "Escape" && !typing && currentPerson) goHome();
+  });
+
+  window.addEventListener("popstate", () => {
+    const m = location.hash.match(/^#p(\d+)$/);
+    m ? openPerson(+m[1], true) : (currentPerson = null, renderHome());
+  });
+
+  // Coming back to the tab (say, after texting Beet from your phone) shows what's new.
+  async function refresh() {
+    const typing = $("#say")?.value;
+    if (document.hidden || typing || currentPerson) return;
+    state = await api("/api/state");
+    renderHome();
+  }
+  document.addEventListener("visibilitychange", refresh);
+  setInterval(refresh, 60_000);
+
+  function renderFoot() {
+    const c = state.channels, bits = [];
+    if (c.sms && c.sms_number) bits.push(`Text <b>${esc(c.sms_number)}</b> to remember someone.`);
+    bits.push("Private to you: everything lives in one file on your own computer." + (c.ai ? " Claude reads each note to understand it." : ""));
+    $("#foot").innerHTML = bits.join("<br>");
+    $("#hint").textContent = window.matchMedia("(hover: hover)").matches ? "press / to write" : "";
+  }
+
+  function showGate() {
+    $("#app").hidden = true; $("#gate").hidden = false; $("#gate-key").focus();
+  }
+
+  $("#gate-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/login", { method: "POST", body: JSON.stringify({ token: $("#gate-key").value }) });
+      $("#gate").hidden = true; boot();
+    } catch { $("#gate-err").textContent = "That key doesn't match."; }
+  });
+
+  async function boot() {
+    const key = location.hash.match(/key=([^&]+)/);
+    if (key) {
+      history.replaceState({}, "", location.pathname);
+      await api("/api/login", { method: "POST", body: JSON.stringify({ token: decodeURIComponent(key[1]) }) }).catch(() => {});
+    }
+    state = await api("/api/state");
+    $("#app").hidden = false;
+    renderFoot();
+    const m = location.hash.match(/^#p(\d+)$/);
+    m ? openPerson(+m[1], true) : renderHome();
+  }
+  boot().catch(() => {});
+})();
+</script>
+</body>
+</html>

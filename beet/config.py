@@ -1,0 +1,73 @@
+"""Settings, read once from the environment."""
+
+from __future__ import annotations
+
+import os
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, tzinfo
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    token: str
+    ai_enabled: bool
+    model: str
+    twilio_auth_token: str | None
+    owner_phones: frozenset[str]
+    sms_number: str | None
+    tz: tzinfo
+    port: int
+    demo: bool
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "beet.db"
+
+    @property
+    def sms_enabled(self) -> bool:
+        return bool(self.twilio_auth_token and self.owner_phones)
+
+
+def normalize_phone(raw: str) -> str:
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10:  # bare US number
+        digits = "1" + digits
+    return "+" + digits if digits else ""
+
+
+def _persisted_token(data_dir: Path) -> str:
+    path = data_dir / "token"
+    if path.exists():
+        return path.read_text().strip()
+    token = secrets.token_urlsafe(24)
+    path.write_text(token)
+    path.chmod(0o600)
+    return token
+
+
+def load_settings() -> Settings:
+    env = os.environ
+    data_dir = Path(env.get("BEET_DATA_DIR") or Path.home() / ".beet").expanduser()
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    has_claude_credentials = bool(env.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_AUTH_TOKEN"))
+    tz_name = env.get("BEET_TZ")
+
+    return Settings(
+        data_dir=data_dir,
+        token=env.get("BEET_TOKEN") or _persisted_token(data_dir),
+        ai_enabled=has_claude_credentials and env.get("BEET_AI", "on") != "off",
+        model=env.get("BEET_MODEL", "claude-opus-5-5"),
+        twilio_auth_token=env.get("TWILIO_AUTH_TOKEN") or None,
+        owner_phones=frozenset(
+            normalize_phone(p) for p in env.get("BEET_OWNER_PHONES", "").split(",") if p.strip()
+        ),
+        sms_number=env.get("BEET_SMS_NUMBER") or None,
+        tz=ZoneInfo(tz_name) if tz_name else datetime.now().astimezone().tzinfo,
+        port=int(env.get("BEET_PORT", "8000")),
+        demo=env.get("BEET_DEMO") == "1",
+    )
