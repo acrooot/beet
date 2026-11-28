@@ -664,7 +664,7 @@ def _routine(lowered: str) -> Routine | None:
 _CUE_NOUNS = (
     "beanie hat cap glasses sunglasses beard mustache moustache stubble tattoo tattoos freckles braids dreads "
     "locs curls hair bun ponytail mohawk jacket hoodie scarf boots smile laugh accent voice earrings piercing "
-    "piercings nose ring eyes dimples bike skateboard dog"
+    "piercings nose ring eyes dimples"
 ).split()
 _CUE_ADJ = set(
     "tall short petite lanky bearded bald blonde blond redhead brunette curly tatted soft-spoken loud quiet "
@@ -697,7 +697,7 @@ _SPECIES = {"puppy": "dog", "pup": "dog", "doggo": "dog", "kitten": "cat", "kitt
 _PET_WORD = (r"(?:guinea pig|dog|doggo|puppy|pup|cat|kitten|kitty|bunny|rabbit|horse|pony|parrot|bird|hamster|gerbil|"
              r"ferret|turtle|tortoise|lizard|gecko|snake|goldfish|fish|chicken|goat|pet)")
 _PET_AFTER = re.compile(rf"\b(?:(my|his|her|their|the|a|our)\s+)?(?:new\s+|little\s+|rescue\s+)?({_PET_WORD})s?(?:,\s*|\s+named\s+|\s+called\s+|\s+)([A-Z][a-z'’]+)\b")
-_PET_BEFORE = re.compile(rf"\b([A-Z][a-z'’]+),\s+(my|his|her|their|our)\s+(?:new\s+|little\s+|rescue\s+)?({_PET_WORD})\b")
+_PET_BEFORE = re.compile(rf"\b([A-Z][a-z'’]+),\s+(my|his|her|their|our)\s+(?:new\s+|little\s+|rescue\s+)?({_PET_WORD})\b(?!s?,?\s+(?:named\s+|called\s+)?[A-Z])")
 
 
 def pets_in(text: str) -> list[tuple[int, str, str | None, bool]]:
@@ -803,7 +803,11 @@ def capture(text: str, names: list[str], now: datetime | None = None):
             continue  # standing ties are read separately
         if _THREAD_START.match(low) or re.match(r"^(?:lent me|recommended|owes me|i owe)\b", low):
             kind = "favor" if _FAVOR.search(low) else "shared" if _SHARED.search(low) else "ask"
-            follow_ups.append(FollowUp(person=who, text=clause[0].upper() + clause[1:], due=_due(low, now), kind=kind))
+            text_ = re.sub(r"\s+(?:tomorrow|next week|next month|this weekend|(?:on |this |next )?(?:mon|tues|wednes|thurs|fri|satur|sun)day)$",
+                           "", clause, flags=re.I) or clause
+            follow_ups.append(FollowUp(person=who, text=text_[0].upper() + text_[1:], due=_due(low, now), kind=kind))
+        elif re.search(rf"\b{_PET_WORD}s?\b", low):
+            continue  # "her dog Mango" is a pet, read separately
         elif cue := _cue(low):
             details[who]["cues"].append(cue)
         elif _FACT_START.match(low):

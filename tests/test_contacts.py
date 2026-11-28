@@ -149,3 +149,11 @@ def test_birthdays_from_contacts_become_a_nudge(tmp_path):
     assert n and n.line.startswith("Pranav's birthday is") and n.sub == f"Turning {soon.year - 2004}."
     brain.later(n.key)
     assert brain.nudge() is None
+
+
+def test_a_person_named_just_before_someones_pet_stays_a_person():
+    p = heuristic_parse("Met Sofia at Caffe Strada, curly hair, knows Pranav, her dog Mango, send her the studio tour link tomorrow", [])
+    [sofia] = p.people
+    assert [(x.name, x.species) for x in sofia.pets] == [("Mango", "dog")]
+    assert [l.person for l in sofia.links] == ["Pranav"] and sofia.cues == ["curly hair"]
+    assert p.follow_ups[0].text == "Send her the studio tour link"

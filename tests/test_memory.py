@@ -31,7 +31,7 @@ def test_a_brain_dump_becomes_person_place_cue_fact_edge_and_thread():
     assert jordan.name == "Jordan" and p.place == "Mantra Sukha Tea Lounge"
     assert jordan.cues == ["tall"] and jordan.facts == ["studies robotics"]
     assert [(l.person, l.kind) for l in jordan.links] == [("Pranav", "knows")]
-    assert [(f.text, f.due, f.kind) for f in p.follow_ups] == [("Grab matcha next week", "2026-12-05", "ask")]
+    assert [(f.text, f.due, f.kind) for f in p.follow_ups] == [("Grab matcha", "2026-12-05", "ask")]
 
 
 def test_shifts_become_time_windows():
@@ -168,7 +168,7 @@ def test_export_is_a_readable_archive(client):
     assert snap["format"] == "beet-archive" and len(snap["people"]) == 2 and snap["person_links"]
     md = z.read("people/jordan.md").decode()
     for line in ("# Jordan", "## How to recognize them", "- tall", "- studies robotics",
-                 "Jordan knows Pranav", "Next time: Grab matcha next week", "Met at Mantra Sukha Tea Lounge"):
+                 "Jordan knows Pranav", "Next time: Grab matcha (by ", "Met at Mantra Sukha Tea Lounge"):
         assert line in md
 
 
