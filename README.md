@@ -146,6 +146,25 @@ backlog count, just a small dot on Recall when a name is ready.
   windows), a cue to recognize them, and the last thing you talked about. Filter by part of
   day or kind of place.
 
+### Your contacts, and pets
+
+**Import contacts** (in the footer) takes the vCard file that Apple Contacts exports: in
+Contacts on a Mac, choose All Contacts, press ⌘A, then File → Export → Export vCard…
+(on iCloud.com: select all, then Export vCard). You see a preview first, and nothing changes
+until you confirm. Names, nicknames, job titles, birthdays, phones, emails, addresses,
+notes and photos fill in (`beet/contacts.py`). Anything you wrote in Beet wins; an import
+only fills gaps, and re-importing updates people instead of duplicating them. Home towns
+become places, so Places can show who lives in Santa Clara. Birthdays come up a few days
+ahead as the day's one thought. Imported people stay out of recall and wait in their own
+garden bed until you first mention them.
+
+**Pets** live in their own table (`pets`: name, species, owner), so a dog named Miso is never
+mistaken for a person: never a recall card, never a nudge, never a node among humans. Beet
+finds them in notes ("training her puppy, Miso", "walked my dog Biscuit") and in contacts (a
+related name labelled *dog*, a note like "Cat: Pixel", or a whole card called
+"Waffles (dog)"). They show on their person's page, in the garden's *companions* bed, as a
+recall clue ("has a dog named Miso"), and in the archive.
+
 ### The life archive
 
 **Export life archive** in the footer (or `python -m beet export`) downloads a zip with
@@ -348,6 +367,12 @@ What each step fixed:
 Caveats: 40 notes is a small set, and it was used for tuning, so these numbers are
 optimistic. The next step is a held-out set of real notes. Facts and follow-ups aren't
 scored yet. Claude hasn't been measured here; with an API key, one command adds its row.
+
+## The demo, for friends
+
+`fly.seed.toml` runs a separate, shareable Beet with a sample garden (`BEET_DEMO=1`): its own
+app and key, no volume, no real data, reset whenever it restarts. It includes a sample
+contacts file to try the import. Deploy it with `fly deploy -c fly.seed.toml`.
 
 ## Development
 

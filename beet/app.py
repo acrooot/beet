@@ -6,7 +6,9 @@ import base64
 import hashlib
 import hmac
 import logging
+import re
 import secrets
+import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -24,7 +26,7 @@ from .geocode import Geocoder, build_geocoder
 from .parse import ClaudeReader, OllamaReader
 from .places import DEDUPE_RADIUS_KM, PlaceResolver
 from .proximity import rank as proximity_rank
-from . import radar, recall
+from . import contacts, radar, recall
 from .archive import build_zip
 from .store import Store, akas
 
@@ -64,10 +66,11 @@ class PersonPatch(BaseModel):
     how_met: str | None = Field(None, max_length=280)
     relation: str | None = Field(None, max_length=120)
     circle: Literal["family", "close", "friend", "acquaintance"] | None = None
+    birthday: str | None = Field(None, pattern=r"^(\d{4}|-)-\d{2}-\d{2}$|^$")
 
 
 class NoteIn(BaseModel):
-    kind: Literal["cue", "fact", "arc", "ask", "shared", "favor"]
+    kind: Literal["cue", "fact", "arc", "ask", "shared", "favor", "pet"]
     text: str = Field(min_length=1, max_length=280)
     due: date | None = None
 
@@ -181,6 +184,8 @@ def create_app(
             "has_photo": bool(p.get("photo")),
             "hook": p.get("hook"),
             "phonetic": p.get("phonetic"),
+            "birthday": p.get("birthday"),
+            "imported": p.get("imported_from"),
         }
 
     def state() -> dict:
@@ -192,9 +197,10 @@ def create_app(
             "people": [person_view(p, now) for p in store.people()],
             "moments": store.moments(limit=60),
             "recall_due": len(recall.due(store, limit=recall.DRILL_SIZE)),
+            "pets": store.pets(everyone=True),
             "channels": {"ai": isinstance(brain.reader, ClaudeReader), "sms": settings.sms_enabled,
                          "local_model": brain.reader.model if isinstance(brain.reader, OllamaReader) else None,
-                         "sms_number": settings.sms_number, "hosted": settings.hosted},
+                         "sms_number": settings.sms_number, "hosted": settings.hosted, "demo": settings.demo},
         }
 
     @app.get("/api/state", dependencies=[Depends(authorized)])
@@ -228,6 +234,8 @@ def create_app(
                 for l in store.links(person_id)
             ],
             "next_review_at": p.get("next_review_at"),
+            "pets": store.pets(person_id),
+            "contact": store.contact_fields(person_id),
             "follow_ups": store.follow_ups(person_id),
             "timeline": store.moments(limit=100, person_id=person_id),
             "places": store.person_places(person_id),
@@ -258,6 +266,11 @@ def create_app(
     @app.post("/api/people/{person_id}/notes", dependencies=[Depends(authorized)])
     def add_note(person_id: int, body: NoteIn) -> dict:
         require_person(person_id)
+        if body.kind == "pet":  # "Miso, dog" or "Miso (dog)"
+            m = re.match(r"^\s*([^,(]+?)\s*(?:[,(]\s*([^)]+?)\s*\)?)?\s*$", body.text)
+            name, species = (m.group(1), m.group(2)) if m else (body.text, None)
+            with store.tx() as db:
+                return {"id": store.add_pet(db, person_id, name, species.lower() if species else None), "table": "pets"}
         if body.kind in ("cue", "fact", "arc"):
             return {"id": store.add_fact(person_id, body.text, body.kind), "table": "facts"}
         with store.tx() as db:
@@ -281,7 +294,7 @@ def create_app(
 
     # One door for removing a single misread piece (a pill's ×), by kind.
     REMOVABLE = {"cue": "facts", "fact": "facts", "arc": "facts", "thread": "follow_ups",
-                 "link": "person_links", "tie": "person_places"}
+                 "link": "person_links", "tie": "person_places", "pet": "pets", "contact": "contact_fields"}
 
     @app.delete("/api/{kind}/{row_id}", dependencies=[Depends(authorized)])
     def remove(kind: str, row_id: int) -> dict:
@@ -341,6 +354,29 @@ def create_app(
         if old and (photos / old).is_file():
             (photos / old).unlink()
         return {"ok": True}
+
+    # ── importing an address book ─────────────────────────────────────
+
+    async def read_cards(request: Request) -> list:
+        raw = await request.body()
+        if len(raw) > 80_000_000:
+            raise HTTPException(413, "That file is too large")
+        text = raw.decode("utf-8", errors="replace")
+        if "BEGIN:VCARD" not in text.upper():
+            raise HTTPException(415, "That doesn't look like a vCard (.vcf) file")
+        return contacts.parse_vcards(text)
+
+    @app.post("/api/import/contacts/preview", dependencies=[Depends(authorized)])
+    async def import_preview(request: Request) -> dict:
+        return contacts.preview(store, await read_cards(request))
+
+    @app.post("/api/import/contacts", dependencies=[Depends(authorized)])
+    async def import_contacts(request: Request) -> dict:
+        result = contacts.apply(store, await read_cards(request), photos)
+        # New towns get coordinates in the background (Nominatim allows one lookup a second).
+        if resolver.geocoder is not None and store.places(geocoded=False):
+            threading.Thread(target=resolver.backfill, daemon=True).start()
+        return {**result, "state": state()}
 
     # ── name-lock recall ──────────────────────────────────────────────
 

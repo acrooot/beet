@@ -29,7 +29,10 @@ CREATE TABLE IF NOT EXISTS people (
     recall_interval REAL NOT NULL DEFAULT 0,
     recall_reps INTEGER NOT NULL DEFAULT 0,
     last_recalled_at TEXT,
-    next_review_at TEXT
+    next_review_at TEXT,
+    birthday TEXT,                    -- YYYY-MM-DD, or --MM-DD when the year isn't known
+    imported_from TEXT,               -- 'contacts' when they came from an address book
+    external_id TEXT                  -- the address book's id, so a re-import updates instead of duplicating
 );
 CREATE TABLE IF NOT EXISTS moments (
     id INTEGER PRIMARY KEY,
@@ -109,6 +112,31 @@ CREATE TABLE IF NOT EXISTS person_links (
     UNIQUE (from_id, to_id, kind)
 );
 CREATE INDEX IF NOT EXISTS idx_links_to ON person_links(to_id);
+
+-- What an address book knows: phones, emails, addresses, notes. Kept apart from what you noted.
+CREATE TABLE IF NOT EXISTS contact_fields (
+    id INTEGER PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('phone', 'email', 'address', 'url', 'social', 'note', 'date', 'related')),
+    label TEXT,
+    value TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cf_person ON contact_fields(person_id);
+
+-- Pets matter to people. They live in their own table, so a dog named Miso is never mistaken
+-- for a person: never in recall, never nudged, never a node among humans. owner_id NULL: yours.
+CREATE TABLE IF NOT EXISTS pets (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER REFERENCES people(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    species TEXT,
+    notes TEXT,
+    birthday TEXT,
+    moment_id INTEGER REFERENCES moments(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pets_owner ON pets(owner_id);
 """
 
 # An R*Tree mirrors every geocoded place so bounding-box lookups are logarithmic.
@@ -127,7 +155,7 @@ CREATE TRIGGER IF NOT EXISTS places_rtree_delete AFTER DELETE ON places BEGIN
 END;
 """
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def utcnow() -> str:
@@ -139,8 +167,9 @@ PEOPLE_V3 = [
     ("phonetic", "TEXT"), ("hook", "TEXT"), ("how_met", "TEXT"), ("photo", "TEXT"),
     ("recall_strength", "REAL NOT NULL DEFAULT 2.5"), ("recall_interval", "REAL NOT NULL DEFAULT 0"),
     ("recall_reps", "INTEGER NOT NULL DEFAULT 0"), ("last_recalled_at", "TEXT"), ("next_review_at", "TEXT"),
+    ("birthday", "TEXT"), ("imported_from", "TEXT"), ("external_id", "TEXT"),
 ]
-EDITABLE = ("phonetic", "hook", "how_met", "relation", "circle")
+EDITABLE = ("phonetic", "hook", "how_met", "relation", "circle", "birthday")
 LINK_KINDS = ("introduced_by", "knows", "collaborates_with")
 
 
@@ -220,14 +249,15 @@ class Store:
             keep = other["id"] if other else person_id
             names = akas(me["aka"]) + [me["name"]] + (akas(other["aka"]) if other else [])
             if other:
-                for table in ("facts", "follow_ups", "person_places"):
+                for table in ("facts", "follow_ups", "person_places", "contact_fields"):
                     db.execute(f"UPDATE {table} SET person_id = ? WHERE person_id = ?", (keep, person_id))
+                db.execute("UPDATE pets SET owner_id = ? WHERE owner_id = ?", (keep, person_id))
                 db.execute(
                     """UPDATE OR IGNORE moment_people SET person_id = ? WHERE person_id = ?""", (keep, person_id))
                 for col in ("from_id", "to_id"):
                     db.execute(f"UPDATE OR IGNORE person_links SET {col} = ? WHERE {col} = ?", (keep, person_id))
                 db.execute("DELETE FROM person_links WHERE from_id = to_id")
-                for col in ("phonetic", "hook", "how_met", "photo"):
+                for col in ("phonetic", "hook", "how_met", "photo", "birthday", "external_id"):
                     db.execute(f"UPDATE people SET {col} = coalesce({col}, ?) WHERE id = ?", (me[col], keep))
                 circles = ["acquaintance", "friend", "close", "family"]
                 closest = max(me["circle"], other["circle"], key=lambda c: circles.index(c) if c in circles else 0)
@@ -283,6 +313,7 @@ class Store:
             db.execute("DELETE FROM moment_people WHERE moment_id = ? AND person_id = ?", (moment_id, person_id))
             for table in ("facts", "follow_ups", "person_places"):
                 db.execute(f"DELETE FROM {table} WHERE moment_id = ? AND person_id = ?", (moment_id, person_id))
+            db.execute("DELETE FROM pets WHERE moment_id = ? AND owner_id = ?", (moment_id, person_id))
             db.execute("DELETE FROM person_links WHERE moment_id = ? AND (from_id = ? OR to_id = ?)",
                        (moment_id, person_id, person_id))
             db.execute(
@@ -291,8 +322,39 @@ class Store:
                 (person_id, moment_id, person_id),
             )
 
+    # ── pets & address-book fields ───────────────────────────────────────
+
+    def add_pet(self, db: sqlite3.Connection, owner_id: int | None, name: str, species: str | None = None,
+                notes: str | None = None, moment_id: int | None = None, birthday: str | None = None) -> int:
+        """Remember a pet once per owner; a second mention fills in what was missing."""
+        row = db.execute(
+            "SELECT id FROM pets WHERE owner_id IS ? AND lower(name) = lower(?)", (owner_id, name.strip())
+        ).fetchone()
+        if row:
+            db.execute("""UPDATE pets SET species = coalesce(species, ?), notes = coalesce(notes, ?),
+                          birthday = coalesce(birthday, ?) WHERE id = ?""", (species, notes, birthday, row["id"]))
+            return row["id"]
+        return db.execute(
+            "INSERT INTO pets (owner_id, name, species, notes, birthday, moment_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (owner_id, name.strip(), species, notes, birthday, moment_id, utcnow()),
+        ).lastrowid
+
+    def pets(self, owner_id: int | None = None, everyone: bool = False) -> list[dict]:
+        sql = "SELECT pets.*, people.name AS owner FROM pets LEFT JOIN people ON people.id = pets.owner_id"
+        args: tuple = ()
+        if not everyone:
+            sql += " WHERE pets.owner_id IS ?"
+            args = (owner_id,)
+        with self.tx() as db:
+            return [dict(r) for r in db.execute(sql + " ORDER BY pets.name", args)]
+
+    def contact_fields(self, person_id: int) -> list[dict]:
+        with self.tx() as db:
+            return [dict(r) for r in db.execute(
+                "SELECT * FROM contact_fields WHERE person_id = ? ORDER BY kind, id", (person_id,))]
+
     def delete_row(self, table: str, row_id: int) -> None:
-        if table not in ("facts", "follow_ups", "person_links", "person_places"):
+        if table not in ("facts", "follow_ups", "person_links", "person_places", "pets", "contact_fields"):
             raise ValueError(table)
         with self.tx() as db:
             db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
@@ -401,6 +463,7 @@ class Store:
     def undo_moment(self, moment_id: int) -> None:
         """Remove a moment and anyone who only exists because of it."""
         with self.tx() as db:
+            db.execute("DELETE FROM pets WHERE moment_id = ?", (moment_id,))
             db.execute("DELETE FROM people WHERE origin_moment_id = ?", (moment_id,))
             db.execute("DELETE FROM moments WHERE id = ?", (moment_id,))
 

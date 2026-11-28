@@ -91,6 +91,7 @@ def places_index(store: Store, at: datetime) -> dict:
         out.append({
             "id": place_id, "name": place["name"], "category": place["category"],
             "address": place["formatted_address"], "people": rows,
+            "latitude": place["latitude"], "longitude": place["longitude"],
             "active": sum(p["active"] for p in rows), "last_at": max(p["last_at"] for p in rows),
         })
     out.sort(key=lambda p: (-p["active"], -len(p["people"])))

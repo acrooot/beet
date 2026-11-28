@@ -147,6 +147,25 @@ class Brain:
                 sub = f"You noted: {facts[0]['text']}." if facts else None
                 return Nudge(key, f"{f['text']} {when(due, today)}.", sub, f["person_id"], f["id"])
 
+        # 1b. A birthday from your contacts (or that you added), coming up.
+        for p in self.store.people():
+            bday = p.get("birthday")
+            if not bday or p["id"] == exclude_person:
+                continue
+            try:
+                month, day_ = int(bday[-5:-3]), int(bday[-2:])
+                upcoming = date(today.year, month, day_)
+            except ValueError:
+                continue
+            if (upcoming - today).days < -1:
+                upcoming = upcoming.replace(year=today.year + 1)
+            key = f"bday:{p['id']}:{upcoming.year}"
+            if -1 <= (upcoming - today).days <= 3 and not is_snoozed(key):
+                facts = self.store.facts(p["id"])
+                age = upcoming.year - int(bday[:4]) if bday[:4].isdigit() else None
+                sub = f"You noted: {facts[0]['text']}." if facts else (f"Turning {age}." if age and age < 120 else None)
+                return Nudge(key, f"{p['name']}'s birthday {when(upcoming, today)}.", sub, p["id"], None)
+
         # 2. Someone close you're seeing less often than you usually do.
         best: tuple[float, Nudge] | None = None
         for p in self.store.people():
@@ -277,6 +296,9 @@ class Brain:
                     pills.append({"type": "tie", "id": tie, "person_id": pid, "place_id": linked[id(link)],
                                   "relation": link.relation_type, "label": link.place,
                                   "routine": link.routine.model_dump() if link.routine else None})
+                for pet in mention.pets:
+                    pet_id = self.store.add_pet(db, pid, pet.name, pet.species, moment_id=moment_id)
+                    pills.append({"type": "pet", "id": pet_id, "person_id": pid, "label": pet.name, "species": pet.species})
                 for kind, texts in (("cue", mention.cues), ("fact", mention.facts)):
                     for text in texts:
                         fid = self.store.add_fact(pid, text, kind, moment_id, db=db)
@@ -293,6 +315,9 @@ class Brain:
                     if lid:
                         pills.append({"type": "link", "id": lid, "person_id": pid, "other_id": other,
                                       "kind": link.kind, "label": link.person})
+            for pet in parsed.pets:  # your own
+                pet_id = self.store.add_pet(db, None, pet.name, pet.species, moment_id=moment_id)
+                pills.append({"type": "pet", "id": pet_id, "person_id": None, "label": pet.name, "species": pet.species, "yours": True})
             for f in parsed.follow_ups:
                 pid = ids_by_name.get(f.person.lower()) or (person_ids[0] if person_ids else None)
                 if pid is None:

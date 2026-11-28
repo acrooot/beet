@@ -1,0 +1,41 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Okafor;Ada;;;
+FN:Ada Okafor
+NICKNAME:Ade
+ORG:Lawrence Berkeley Lab;
+TITLE:Research Scientist
+item1.TEL;type=CELL;type=pref:(510) 555-0142
+EMAIL;type=INTERNET;type=HOME:ada@example.com
+item2.ADR;type=HOME;type=pref:;;2400 Durant Ave;Berkeley;CA;94704;United States
+BDAY:1604-06-21
+NOTE:Met at the climbing gym. Cat: Pixel
+UID:sample-ada
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Nguyen;Chris;;;
+FN:Chris Nguyen
+item1.TEL;type=CELL:(408) 555-0188
+item2.ADR;type=HOME:;;;San Jose;CA;;United States
+BDAY:2003-12-02
+item3.X-ABRELATEDNAMES:Mochi
+item3.X-ABLabel:dog
+UID:sample-chris
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Haddad;Leila;;;
+FN:Leila Haddad
+ORG:Blue Bottle Coffee;
+TITLE:Barista
+item1.ADR;type=HOME:;;;Oakland;CA;;United States
+NOTE:Makes the best cortado on Telegraph. Training for the SF half.
+UID:sample-leila
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+FN:Waffles (dog)
+NOTE:Beagle\, steals socks
+UID:sample-waffles
+END:VCARD

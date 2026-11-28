@@ -1,0 +1,27 @@
+# The shareable demo: a sample garden that resets whenever the machine restarts.
+# Separate from your own Beet: different app, different key, no volume, no real data.
+app = "beet-seed"
+primary_region = "sjc"
+
+[env]
+  BEET_TZ = "America/Los_Angeles"
+  BEET_DEMO = "1"
+  BEET_DATA_DIR = "/tmp/beet-seed"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

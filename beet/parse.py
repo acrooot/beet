@@ -59,6 +59,13 @@ class PersonLink(BaseModel):
     kind: LinkKind
 
 
+class PetMention(BaseModel):
+    """A pet, kept apart from people: "her puppy, Miso" is Maya's dog, not a person named Miso."""
+
+    name: str
+    species: Optional[str] = None
+
+
 class PersonMention(BaseModel):
     name: str
     relation: Optional[str]
@@ -67,6 +74,7 @@ class PersonMention(BaseModel):
     places: list[PlaceLink] = []
     cues: list[str] = []  # how they look or come across ("tall", "red beanie"), to recognize them
     links: list[PersonLink] = []
+    pets: list[PetMention] = []
 
 
 class FollowUp(BaseModel):
@@ -84,6 +92,7 @@ class Parsed(BaseModel):
     occurred_at: Optional[str] = None  # local ISO datetime when the note says when ("at 9am", "yesterday")
     summary: str
     follow_ups: list[FollowUp]
+    pets: list[PetMention] = []  # your own pets ("walked my dog Biscuit")
 
 
 class Unavailable(Exception):
@@ -338,7 +347,16 @@ def enrich(parsed: Parsed, note: str, now: datetime | None = None) -> Parsed:
     """Add what the offline capture rules see and the model left out: cues, links between
     people, thread kinds, and hours for a window. Only fills gaps; never overrides the model.
     Grounding runs afterwards, so anything added here must still be supported by the note."""
-    if parsed.intent != "log" or not parsed.people:
+    if parsed.intent != "log":
+        return parsed
+    found_pets = pets_in(note)
+    pet_names = {p[1].lower() for p in found_pets}
+    if pet_names:  # a model may read "her puppy, Miso" as a person named Miso
+        parsed = parsed.model_copy(update={
+            "people": [m for m in parsed.people if m.name.lower() not in pet_names],
+            "pets": parsed.pets or [PetMention(name=n, species=s) for _, n, s, yours in found_pets if yours],
+        })
+    if not parsed.people:
         return parsed
     names = [m.name for m in parsed.people]
     details, _, threads = capture(note, names, now)
@@ -353,6 +371,7 @@ def enrich(parsed: Parsed, note: str, now: datetime | None = None) -> Parsed:
         ]
         people.append(m.model_copy(update={
             "cues": m.cues or d["cues"], "links": m.links or d["links"], "places": places,
+            "pets": m.pets or d.get("pets", []),
             "facts": m.facts or d["facts"],
         }))
     follow_ups = list(parsed.follow_ups)
@@ -416,7 +435,9 @@ def ground(parsed: Parsed, note: str, known: list[dict] = ()) -> Parsed:
             and (_supported(l.person.split()[0], note) or l.person.lower() in known_names)
             and re.search(_LINK_CUES[l.kind], lowered)
         ]
-        people.append(m.model_copy(update={"places": links, "circle": circle, "facts": facts, "cues": cues, "links": ties}))
+        pets = [pet for pet in m.pets if _supported(pet.name, note)]
+        people.append(m.model_copy(update={"places": links, "circle": circle, "facts": facts, "cues": cues,
+                                           "links": ties, "pets": pets}))
 
     place = parsed.place if _real_place(parsed.place, note) else None
 
@@ -425,6 +446,7 @@ def ground(parsed: Parsed, note: str, known: list[dict] = ()) -> Parsed:
     return parsed.model_copy(update={
         "intent": intent, "people": people, "place": place,
         "place_category": parsed.place_category if place else None, "follow_ups": follow_ups,
+        "pets": [pet for pet in parsed.pets if _supported(pet.name, note)],
     })
 
 
@@ -671,6 +693,29 @@ _INTRO_US = re.compile(r"\b([A-Z][\w'’-]+)\s+introduced\s+(?:us|me)\b")
 _PRONOUN = re.compile(r"^(?:he|she|they)(?:'s|’s|'re|’re)?\s+|^(?:he|she|they)\s+(?=\w)", re.I)
 
 
+_SPECIES = {"puppy": "dog", "pup": "dog", "doggo": "dog", "kitten": "cat", "kitty": "cat", "bunny": "rabbit", "pony": "horse"}
+_PET_WORD = (r"(?:guinea pig|dog|doggo|puppy|pup|cat|kitten|kitty|bunny|rabbit|horse|pony|parrot|bird|hamster|gerbil|"
+             r"ferret|turtle|tortoise|lizard|gecko|snake|goldfish|fish|chicken|goat|pet)")
+_PET_AFTER = re.compile(rf"\b(?:(my|his|her|their|the|a|our)\s+)?(?:new\s+|little\s+|rescue\s+)?({_PET_WORD})s?(?:,\s*|\s+named\s+|\s+called\s+|\s+)([A-Z][a-z'’]+)\b")
+_PET_BEFORE = re.compile(rf"\b([A-Z][a-z'’]+),\s+(my|his|her|their|our)\s+(?:new\s+|little\s+|rescue\s+)?({_PET_WORD})\b")
+
+
+def pets_in(text: str) -> list[tuple[int, str, str | None, bool]]:
+    """(position, name, species, is_yours) for every pet named in a note."""
+    found = []
+    for m in _PET_AFTER.finditer(text):
+        name = m.group(3)
+        if name in _STOP or name.lower() in ("and", "the"):
+            continue
+        species = m.group(2).lower()
+        found.append((m.start(), name, None if species == "pet" else _SPECIES.get(species, species), m.group(1) in ("my", "our")))
+    for m in _PET_BEFORE.finditer(text):
+        species = m.group(3).lower()
+        if m.group(1) not in _STOP and not any(f[1] == m.group(1) for f in found):
+            found.append((m.start(), m.group(1), None if species == "pet" else _SPECIES.get(species, species), m.group(2) in ("my", "our")))
+    return sorted(found)
+
+
 def _due(clause: str, now: datetime | None) -> str | None:
     if now is None:
         return None
@@ -706,7 +751,7 @@ def capture(text: str, names: list[str], now: datetime | None = None):
 
     Returns (per-name details, link targets that weren't present, follow-ups).
     """
-    details = {n: {"cues": [], "facts": [], "links": []} for n in names}
+    details = {n: {"cues": [], "facts": [], "links": [], "pets": []} for n in names}
     targets: set[str] = set()
     follow_ups: list[FollowUp] = []
     if not names:
@@ -735,6 +780,10 @@ def capture(text: str, names: list[str], now: datetime | None = None):
             if who:
                 details[who]["links"].append(PersonLink(person=target, kind="introduced_by"))
                 targets.add(target)
+
+    for at, pet, species, yours in pets_in(text):
+        if not yours:
+            details[owner(at + 1)]["pets"].append(PetMention(name=pet, species=species))
 
     pos = 0
     for raw in re.split(r"(?<=[,.;!?])\s+|\s+-\s+", text):
@@ -823,7 +872,11 @@ def heuristic_parse(
             add(m.start(1), m.group(1))
     found.sort()
     names = [n for _, n in found][:6]
-    # "knows Pranav": Pranav is someone Jordan knows, not someone who was there.
+    # "knows Pranav": Pranav is someone Jordan knows, not someone who was there. "Her puppy, Miso":
+    # Miso is a dog.
+    found_pets = pets_in(text)
+    pet_names = {p[1].lower() for p in found_pets}
+    names = [n for n in names if n.lower() not in pet_names]
     _, link_targets, _ = capture(text, names, now)
     names = [n for n in names if n not in link_targets] or names
     details, _, captured_follow_ups = capture(text, names, now)
@@ -861,6 +914,7 @@ def heuristic_parse(
             places=[link for link in links if link_owner[id(link)] == n],
             cues=details[n]["cues"],
             links=details[n]["links"],
+            pets=details[n]["pets"],
         )
         for i, n in enumerate(names)
     ]
@@ -871,4 +925,5 @@ def heuristic_parse(
         intent=intent, people=people, place=place,
         place_category=categorize(place.split()) if place else None,
         occurred_at=_when(lowered, now), summary=summary, follow_ups=captured_follow_ups if intent == "log" else [],
+        pets=[PetMention(name=n, species=s) for _, n, s, yours in found_pets if yours] if intent == "log" else [],
     )

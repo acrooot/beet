@@ -31,6 +31,9 @@ PLACES = {
     "Carlsbad Coffee Shop": ("cafe", 33.1581, -117.3506, "Carlsbad Village, Carlsbad, CA"),
     "Encinitas Farmers Market": ("shop", 33.0461, -117.2930, "Leucadia, Encinitas, CA"),
     "Leucadia": ("area", 33.0645, -117.3014, "Leucadia, Encinitas, CA"),
+    "UC Berkeley": ("campus", 37.8719, -122.2585, "Berkeley, CA"),
+    "Moffitt Library": ("campus", 37.8726, -122.2608, "UC Berkeley, Berkeley, CA"),
+    "Santa Clara, CA": ("area", 37.3541, -121.9552, "Santa Clara, CA"),
 }
 
 
@@ -104,3 +107,26 @@ def seed_demo(brain: Brain) -> None:
     due = (now - timedelta(hours=1)).astimezone(timezone.utc).isoformat(timespec="seconds")
     with store.tx() as db:
         db.execute("UPDATE people SET next_review_at = ? WHERE name IN ('Tara', 'John', 'Priya', 'Jordan')", (due,))
+
+    # Pets have their own place; birthdays come from contacts or from you.
+    with store.tx() as db:
+        store.add_pet(db, ids["Maya"], "Miso", "dog", "in puppy training")
+        store.add_pet(db, ids["Tara"], "Kona", "dog")
+        store.add_pet(db, None, "Biscuit", "dog", "a very good boy")
+    store.update_person(ids["Devin"], birthday=f"1999-{(now + timedelta(days=9)):%m-%d}")
+
+    # Pranav, who's building Beet too.
+    with store.tx() as db:
+        stamp = (now - timedelta(days=1, hours=3)).astimezone(timezone.utc).isoformat(timespec="seconds")
+        mid = db.execute(
+            "INSERT INTO moments (raw, summary, place, place_id, occurred_at, source) VALUES (?, ?, ?, ?, ?, 'demo')",
+            ("Late night at Moffitt with Pranav sketching Beet", "Late night at Moffitt with Pranav sketching Beet",
+             "Moffitt Library", place_ids["Moffitt Library"], stamp),
+        ).lastrowid
+        pranav = store.add_person(db, "Pranav", "Berkeley classmate, building Beet", "friend", mid)
+        db.execute("INSERT INTO moment_people VALUES (?, ?)", (mid, pranav))
+        store.add_edge(db, pranav, place_ids["Moffitt Library"], "MET_AT", stamp, mid)
+        store.add_edge(db, pranav, place_ids["UC Berkeley"], "FREQUENTS", today)
+        store.add_edge(db, pranav, place_ids["Santa Clara, CA"], "LIVES_IN", today, notes="family home")
+        store.add_fact(pranav, "graduating Spring 2027", "arc", mid, db=db)
+        store.add_link(db, ids["Priya"], pranav, "knows")

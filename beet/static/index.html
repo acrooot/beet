@@ -121,6 +121,7 @@
   .pill.person { font: 400 15px/1.3 var(--serif); }
   .pill.place .k, .pill.tie .k { color: var(--sage); }
   .pill.link .k, .pill.thread .k { color: var(--beet); }
+  .pill.pet .k { color: var(--ochre); }
   .pill .x { color: var(--faint); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; }
   .pill .x:hover { color: var(--ink); background: var(--line); }
   .pill.gone { opacity: 0; pointer-events: none; }
@@ -273,6 +274,17 @@
   .page-field { margin-top: 40px; }
   .forget { margin-top: 56px; display: inline-block; }
   .forget.armed { color: var(--beet); }
+
+  /* ── import ─────────────────────────────────────────────────────── */
+  .steps { margin: 12px 0 0; padding-left: 20px; color: var(--muted); }
+  .steps li { padding: 3px 0; }
+  .drop { display: grid; place-items: center; text-align: center; margin-top: 36px; padding: 44px 20px; border: 1px dashed var(--line-strong);
+          border-radius: 14px; cursor: pointer; font: italic 400 19px var(--serif); color: var(--muted); transition: border-color .2s, background .2s; }
+  .drop:hover, .drop.over { border-color: var(--sage); background: color-mix(in srgb, var(--sage) 6%, transparent); }
+  .tally { margin-top: 28px; }
+  .tally p { margin: 0 0 8px; font: 400 21px/1.4 var(--serif); }
+  .tally .faint { font-size: 14px; }
+  .pet-tag { color: var(--ochre); }
 
   footer { margin-top: 96px; display: flex; flex-direction: column; gap: 10px; color: var(--faint); font-size: 12.5px; line-height: 1.6; }
   footer .links { display: flex; gap: 20px; flex-wrap: wrap; }
@@ -516,6 +528,7 @@
     if (x.type === "link") return [LINK[x.kind], x.label];
     if (x.type === "thread") return [THREAD[x.kind] || "next time", `${x.label}${x.due ? " · " + shortDate(x.due + "T12:00") : ""}`];
     if (x.type === "person") return [x.new ? "new" : "", x.label];
+    if (x.type === "pet") return [x.species || "pet", x.yours ? `${x.label} · yours` : x.label];
     return [PILL_KIND[x.type], x.label];
   }
   function renderPills() {
@@ -600,10 +613,12 @@
     }
     return svg + (p.circle === "family" && p.moments >= 25 ? `<circle cx="13" cy="${34 - h}" r="3" fill="var(--beet)"/>` : "") + "</svg>";
   }
+  let gardenAll = false;
   function renderGarden() {
-    const beds = { blooming: [], new: [], water: [], wild: [] };
+    const beds = { blooming: [], new: [], water: [], wild: [], contacts: [] };
     state.people.forEach((p) => {
       const since = daysSince(p.last_seen);
+      if (!p.moments && p.imported) return beds.contacts.push(p);
       if (p.moments <= 2 && since < 30) beds.new.push(p);
       else if (since > THRESHOLD[p.circle]) beds.water.push(p);
       else if (p.circle === "acquaintance") beds.wild.push(p);
@@ -621,6 +636,14 @@
       ${bed("new", "newly planted", "Met recently. Recall keeps these names from slipping.", beds.new)}
       ${bed("blooming", "in bloom", "", beds.blooming)}
       ${bed("wild", "wildflowers", "People you cross paths with.", beds.wild)}
+      ${state.pets.length ? `<section class="bed"><div class="mono"><span>companions</span><span>${state.pets.length}</span></div>
+        <p>Pets, kept apart from people. Their names matter too.</p>
+        <ul class="list">${state.pets.map((pet) => `<li><span>${esc(pet.name)} <span class="mono pet-tag">${esc(pet.species || "pet")}</span></span>
+          <span class="right">${pet.owner_id ? `<button class="name" data-person="${pet.owner_id}">${esc(pet.owner)}</button>` : `<span class="mono">yours</span>`}</span></li>`).join("")}</ul></section>` : ""}
+      ${beds.contacts.length ? `<section class="bed"><div class="mono"><span>from your contacts</span><span>${beds.contacts.length}</span></div>
+        <p>Imported, not yet noted. They move into the garden the first time you mention them.</p>
+        <div class="plots">${(gardenAll ? beds.contacts : beds.contacts.slice(0, 24)).map((p) => plot(p, false)).join("")}</div>
+        ${!gardenAll && beds.contacts.length > 24 ? `<button class="quiet-action mono" data-garden-all="1" style="margin-top:14px">show all ${beds.contacts.length}</button>` : ""}</section>` : ""}
     </div>`;
   }
 
@@ -729,40 +752,93 @@
 
   // ── places: who you might see here, and when ────────────────────────
   const PART_HOURS = { morning: 8, afternoon: 13, evening: 18, night: 22 };
-  let radarFilter = { when: "now", cat: "all", q: "" };
-  async function renderPlaces() {
-    let at = "";
-    if (radarFilter.when !== "now") { const d = new Date(); d.setHours(PART_HOURS[radarFilter.when], 0, 0, 0); at = `?at=${encodeURIComponent(d.toISOString())}`; }
-    const r = await api(`/api/radar${at}`);
-    const cats = [...new Set(r.places.map((p) => p.category))].sort();
+  const CAT_LABEL = { area: "towns", other: "other" };
+  let radarFilter = { day: "today", when: "now", cat: "all", q: "", likely: false, near: false };
+  let radar = null, here = null;  // last /api/radar, and your position if you shared it
+  const SHOW = 6;                 // faces per place before "show all"
+  const openVenues = new Set();
+
+  function radarMoment() {
+    const d = new Date(), wd = (d.getDay() + 6) % 7;  // Monday = 0
+    if (radarFilter.day === "weekday" && wd > 4) d.setDate(d.getDate() + (7 - wd));
+    if (radarFilter.day === "weekend" && wd < 5) d.setDate(d.getDate() + (5 - wd));
+    if (radarFilter.when !== "now") d.setHours(PART_HOURS[radarFilter.when], 0, 0, 0);
+    return d;
+  }
+  const haversine = (a, b) => {
+    const R = 6371, rad = (x) => (x * Math.PI) / 180, dl = rad(b.lat - a.lat), dg = rad(b.lng - a.lng);
+    const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dg / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+
+  async function renderPlaces(refetch = true) {
+    if (refetch || !radar) {
+      const live = radarFilter.day === "today" && radarFilter.when === "now";
+      radar = await api(`/api/radar${live ? "" : `?at=${encodeURIComponent(radarMoment().toISOString())}`}`);
+    }
+    const r = radar, cats = [...new Set(r.places.map((p) => p.category))].sort();
     const chip = (group, value, label) => `<button data-chip="${group}:${value}" aria-pressed="${radarFilter[group] === value}">${esc(label)}</button>`;
-    const q = radarFilter.q.toLowerCase();
-    const list = r.places.filter((p) => (radarFilter.cat === "all" || p.category === radarFilter.cat)
-      && (!q || p.name.toLowerCase().includes(q) || p.people.some((x) => x.name.toLowerCase().includes(q))));
+    const toggle = (key, label) => `<button data-toggle="${key}" aria-pressed="${radarFilter[key]}">${esc(label)}</button>`;
+    const live = radarFilter.day === "today" && radarFilter.when === "now";
+    const dayWord = r.weekday === "sat" || r.weekday === "sun" ? "weekend" : "weekday";
+    const lede = live ? `It's a ${dayWord} ${r.part_of_day}.` : `A ${radarFilter.day === "today" ? "" : radarFilter.day + " "}${radarFilter.when === "now" ? r.part_of_day : radarFilter.when}.`;
+    main.innerHTML = `<div class="view"><div class="lede"><h1>Places</h1>
+      <p>${esc(lede.replace(/\s+/g, " "))} Before you walk in, here's who you might see, and what you last talked about.</p></div>
+      <div class="chips mono">${chip("day", "today", "today")}${chip("day", "weekday", "a weekday")}${chip("day", "weekend", "the weekend")}
+        <span class="sep"></span>${chip("when", "now", "now")}${["morning", "afternoon", "evening", "night"].map((w) => chip("when", w, w)).join("")}</div>
+      <div class="chips mono" style="margin-top:10px">${toggle("likely", "only who's likely there")}${toggle("near", "near me")}
+        ${cats.length > 1 ? `<span class="sep"></span>${chip("cat", "all", "all")}${cats.map((c) => chip("cat", c, CAT_LABEL[c] || c)).join("")}` : ""}</div>
+      <input class="search" id="place-q" placeholder="Find a place or a face…" value="${esc(radarFilter.q)}" aria-label="Search places" autocomplete="off">
+      <p class="mono faint" id="near-status" style="margin-top:10px"></p>
+      <div id="venues"></div></div>`;
+    $("#place-q").addEventListener("input", (e) => { radarFilter.q = e.target.value; renderVenues(); });
+    renderVenues();
+  }
+
+  function renderVenues() {
+    const r = radar, q = radarFilter.q.trim().toLowerCase(), live = radarFilter.day === "today" && radarFilter.when === "now";
+    let list = r.places.map((p) => {
+      let people = p.people;
+      if (q && !p.name.toLowerCase().includes(q)) people = people.filter((x) => x.name.toLowerCase().includes(q) || (x.hook || "").toLowerCase().includes(q));
+      if (radarFilter.likely) people = people.filter((x) => x.active);
+      const km_ = here && p.latitude != null ? haversine(here, { lat: p.latitude, lng: p.longitude }) : null;
+      return { ...p, people, km: km_ };
+    }).filter((p) => p.people.length && (radarFilter.cat === "all" || p.category === radarFilter.cat));
+    if (radarFilter.near && here) list.sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
     const face = (p) => {
       const ties = p.relations.filter((x) => x !== "MET_AT").map((x) => VERB[x]);
       const windows = p.windows.map(windowText).filter(Boolean);
       return `<div class="face">${avatar(p)}<div>
         <div class="top"><button class="name" data-person="${p.id}">${esc(p.name)}</button>
-          ${p.active ? `<span class="mono live">here now</span>` : ""}
-          <span class="mono faint">${esc([...ties, ...windows].join(" · ") || (p.times > 1 ? `met here ${p.times}×` : "met here"))}</span></div>
+          ${p.active ? `<span class="mono live">${live ? "likely here now" : "likely here"}</span>` : ""}
+          <span class="mono faint">${esc([...ties, ...windows].join(" · ") || (p.times > 1 ? `met here ${p.times}×` : p.times ? "met here" : ""))}</span></div>
         ${p.hook || p.cue ? `<div class="hook">${esc([p.hook, p.cue].filter(Boolean).join(" · "))}</div>` : p.relation ? `<div class="hook">${esc(p.relation)}</div>` : ""}
         ${p.last ? `<div class="said">“${esc(p.last.summary)}”</div><div class="when mono">${esc(dayLabel(p.last.at))}</div>` : ""}
       </div></div>`;
     };
-    main.innerHTML = `<div class="view"><div class="lede"><h1>Places</h1>
-      <p>${radarFilter.when === "now" ? `It's a ${esc(r.weekday === "sat" || r.weekday === "sun" ? "weekend" : "weekday")} ${esc(r.part_of_day)}.` : `Who's around in the ${esc(radarFilter.when)}.`} Before you walk in, here's who you might see.</p></div>
-      <div class="chips mono">${chip("when", "now", "now")}${["morning", "afternoon", "evening", "night"].map((w) => chip("when", w, w)).join("")}
-        ${cats.length > 1 ? `<span class="sep"></span>${chip("cat", "all", "all")}${cats.map((c) => chip("cat", c, c)).join("")}` : ""}</div>
-      <input class="search" id="place-q" placeholder="Find a place or a face…" value="${esc(radarFilter.q)}" aria-label="Search places">
-      ${list.length ? list.map((p) => `<section class="venue">
+    const total = radar.places.length;
+    $("#venues").innerHTML = list.length ? list.map((p) => {
+      const open = openVenues.has(p.id) || q || radarFilter.likely, shown = open ? p.people : p.people.slice(0, SHOW);
+      return `<section class="venue">
         <div class="venue-head"><button data-place="${p.id}">${esc(p.name)}</button>
-          <span class="mono ${p.active ? "live" : ""}">${p.active ? `${p.active} here ${radarFilter.when === "now" ? "now" : "then"}` : esc(p.category)}</span></div>
-        ${p.people.map(face).join("")}</section>`).join("")
-      : `<p class="empty">${r.places.length ? "No place matches." : "Places appear as you note where you meet people: “met Tara at Oceanside Gym”."}</p>`}
-    </div>`;
-    const input = $("#place-q");
-    input.addEventListener("input", () => { radarFilter.q = input.value; const pos = input.selectionStart; renderPlaces().then(() => { const i = $("#place-q"); i.focus(); i.setSelectionRange(pos, pos); }); });
+          <span class="mono ${p.active ? "live" : ""}">${[p.km != null ? km(p.km) : "", p.active ? `${p.active} likely ${live ? "now" : "then"}` : `${p.people.length} ${p.people.length === 1 ? "person" : "people"}`].filter(Boolean).join(" · ")}</span></div>
+        ${shown.map(face).join("")}
+        ${shown.length < p.people.length ? `<button class="quiet-action mono" data-venue-more="${p.id}" style="margin-top:12px">show all ${p.people.length}</button>` : ""}</section>`;
+    }).join("")
+      : `<p class="empty">${!total ? "Places appear as you note where you meet people (“met Tara at Oceanside Gym”), or when you import contacts with addresses."
+          : radarFilter.likely ? "No one's hours line up with this time. Hours come from notes like “works there Mon–Fri 5–10am”." : "No place or face matches."}</p>`;
+  }
+
+  function nearMe() {
+    const status = $("#near-status");
+    if (!navigator.geolocation) { status.textContent = "this browser can't share a location"; radarFilter.near = false; return; }
+    status.textContent = "finding you…";
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      here = { lat: coords.latitude, lng: coords.longitude };
+      const mapped = radar.places.filter((p) => p.latitude != null).length;
+      status.textContent = `sorted by distance · ${mapped} of ${radar.places.length} places are on the map`;
+      renderVenues();
+    }, () => { status.textContent = "location wasn't shared"; radarFilter.near = false; renderPlaces(false); }, { timeout: 10000, maximumAge: 300000 });
   }
 
   // ── recall: a minute to lock names in ───────────────────────────────
@@ -787,6 +863,7 @@
       p.windows.length ? `<div class="row">${p.windows.map((w) => `${VERB[w.relation]} <b>${esc(w.place)}</b> ${esc(windowText(w.routine))}`).join(" · ")}</div>` : "",
       p.relation ? `<div class="row">${esc(p.relation)}</div>` : "",
       p.mutual.length ? `<div class="row">Connected to <b>${esc(p.mutual.join(", "))}</b></div>` : "",
+      p.pets?.length ? `<div class="row">${p.pets.map((x) => `Has a ${esc(x.species || "pet")} named <b>${esc(x.name)}</b>`).join(" · ")}</div>` : "",
       p.cues.length || p.facts.length ? `<div class="clues">${p.cues.map((x) => `<span class="pill"><span class="k">looks</span>${esc(x)}&nbsp;</span>`).join("")}${p.facts.map((x) => `<span class="pill"><span class="k">about</span>${esc(x)}&nbsp;</span>`).join("")}</div>` : "",
     ].join("");
     const progress = `<div class="progress" aria-label="Card ${i + 1} of ${cards.length}">${cards.map((_, j) => `<i class="${j < i ? "on" : ""}"></i>`).join("")}</div>`;
@@ -812,17 +889,76 @@
     renderRecall(false);
   }
 
+  // ── importing contacts ──────────────────────────────────────────────
+  let importFile = null;
+  async function vcard(path) {
+    const res = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "text/vcard" }, body: importFile });
+    if (res.status === 401) { showGate(); throw new Error("auth"); }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    return res.json();
+  }
+  function renderImport() {
+    importFile = null;
+    main.innerHTML = `<div class="view"><div class="lede"><h1>Import contacts</h1>
+      <p>Bring in your address book. Names, nicknames, birthdays, addresses, notes and photos fill in; anything you wrote in Beet stays as you wrote it. Pets get their own place, never mixed up with people.</p></div>
+      <section class="part"><div class="mono">from a mac</div><ol class="steps">
+        <li>Open Contacts and choose <b>All Contacts</b>.</li><li>Press <b>⌘A</b>, then <b>File → Export → Export vCard…</b></li><li>Choose that .vcf file below.</li></ol></section>
+      <section class="part"><div class="mono">from an iphone</div><ol class="steps">
+        <li>On iCloud.com, open Contacts, select all, then <b>⋯ → Export vCard</b>.</li><li>Choose the file below. (The Contacts app itself only shares one card at a time.)</li></ol></section>
+      <label class="drop" id="drop"><input type="file" id="vcf" accept=".vcf,text/vcard,text/x-vcard" hidden>
+        <span>Choose a .vcf file, or drop it here<br><span class="mono faint">nothing is imported until you confirm</span></span></label>
+      ${state.channels.demo ? `<p class="mono faint" style="margin-top:12px">trying the demo? <a class="name" href="/static/sample-contacts.vcf" download>download a sample file</a> of made-up contacts, then choose it here</p>` : ""}
+      <div id="import-out"></div></div>`;
+    const drop = $("#drop"), input = $("#vcf");
+    input.onchange = () => input.files[0] && importPreview(input.files[0]);
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); e.dataTransfer.files[0] && importPreview(e.dataTransfer.files[0]); });
+  }
+  async function importPreview(file) {
+    importFile = file;
+    const out = $("#import-out");
+    out.innerHTML = `<p class="reply">Reading ${esc(file.name)}…</p>`;
+    try {
+      const p = await vcard("/api/import/contacts/preview");
+      const pets = p.pets.map((x) => `${x.name}${x.owner ? ` (${x.owner}'s)` : " (yours)"}`);
+      out.innerHTML = `<div class="tally">
+        <p>${p.new} new ${p.new === 1 ? "person" : "people"}${p.matched ? `, and ${p.matched} already in your garden` : ""}.</p>
+        <div class="faint">${[p.birthdays && `${p.birthdays} birthdays`, p.addresses && `${p.addresses} addresses`, p.photos && `${p.photos} photos`, p.notes && `${p.notes} notes`].filter(Boolean).join(" · ")}</div>
+        ${pets.length ? `<p style="margin-top:14px;font-size:18px">Pets: ${esc(pets.join(", "))}</p>` : ""}
+        ${p.sample.length ? `<div class="faint" style="margin-top:10px">${esc(p.sample.join(", "))}${p.new + p.matched > p.sample.length ? "…" : ""}</div>` : ""}
+        ${p.matched ? `<div class="faint" style="margin-top:6px">People already here get new details added, never overwritten.</div>` : ""}
+        <button class="big-btn" data-import-go="1" style="margin-top:24px">import ${p.new + p.matched} ${p.new + p.matched === 1 ? "contact" : "contacts"}</button></div>`;
+    } catch (err) {
+      out.innerHTML = `<p class="reply">${esc(err.message === "auth" ? "" : err.message)}</p>`;
+    }
+  }
+  async function importGo() {
+    const out = $("#import-out");
+    out.querySelector("button").disabled = true;
+    out.querySelector("button").textContent = "importing…";
+    try {
+      const r = await vcard("/api/import/contacts");
+      state = r.state;
+      out.innerHTML = `<div class="tally"><p>Done. ${r.created} people added${r.updated ? `, ${r.updated} filled in` : ""}${r.pets ? `, ${r.pets} pets` : ""}.</p>
+        <div class="faint">Birthdays will come up a few days ahead. Towns appear in Places as they're found on the map.</div>
+        <button class="big-btn" data-view="garden" style="margin-top:24px">see the garden</button></div>`;
+    } catch (err) {
+      out.innerHTML = `<p class="reply">${esc(err.message)}</p>`;
+    }
+  }
+
   // ── a person ────────────────────────────────────────────────────────
   let addKind = "cue";
-  const ADD_KINDS = [["cue", "how they look"], ["fact", "what matters"], ["arc", "life chapter"], ["ask", "next time"],
+  const ADD_KINDS = [["cue", "how they look"], ["fact", "what matters"], ["arc", "life chapter"], ["pet", "pet"], ["ask", "next time"],
                      ["shared", "shared"], ["favor", "favor"], ["knows", "knows"], ["introduced_by", "introduced by"], ["collaborates_with", "works with"]];
   const ADD_PH = { cue: "red beanie, tall, big laugh", fact: "studies robotics", arc: "training for a first marathon", ask: "ask how the move went",
-                   shared: "lent me Range by David Epstein", favor: "helped me move; owe them dinner", knows: "a name", introduced_by: "a name", collaborates_with: "a name" };
+                   shared: "lent me Range by David Epstein", pet: "Miso, dog", favor: "helped me move; owe them dinner", knows: "a name", introduced_by: "a name", collaborates_with: "a name" };
   async function renderPerson(id) {
     const p = await api(`/api/people/${id}`);
-    const growth = [p.stage, `${p.moments} moment${p.moments === 1 ? "" : "s"}`];
+    const growth = p.imported && !p.moments ? ["from your contacts", "no moments yet"] : [p.stage, `${p.moments} moment${p.moments === 1 ? "" : "s"}`];
     if (p.rhythm_days) growth.push(`every ${p.rhythm_days} days`);
-    growth.push(`last ${p.last_seen_ago}`);
+    if (p.moments) growth.push(`last ${p.last_seen_ago}`);
     const rm = (kind, rid) => `<button class="rm quiet-action mono" data-remove="${kind}:${rid}" aria-label="Remove">×</button>`;
     const places = p.places.map((pl) => {
       const extra = pl.relation_type === "MET_AT" ? (pl.times > 1 ? `${pl.times}×` : "") : windowText(pl.routine_window);
@@ -849,15 +985,24 @@
         <span class="mono">say it</span>${editable("phonetic", "how to say their name — e.g. TAH-rah", p.phonetic)}
         <span class="mono">hook</span>${editable("hook", "a memory hook — rhymes with far-ah, red beanie", p.hook)}
         <span class="mono">how you met</span>${editable("how_met", firstMoment ? `${firstMoment.summary} · ${shortDate(firstMoment.occurred_at)}` : "where, when, through whom", p.how_met)}
+        <span class="mono">birthday</span>${editable("birthday", "YYYY-MM-DD, or MM-DD", (p.birthday || "").replace(/^--/, ""))}
       </div>
       ${listOf("how to recognize them", p.cues, (f) => `<li><span>${esc(f.text)}</span>${rm("cue", f.id)}</li>`)}
       ${listOf("threads", p.follow_ups, (f) => `<li><span><span class="mono" style="color:var(--beet)">${esc(THREAD[f.kind] || "next time")}</span>&nbsp; ${esc(f.text)}${f.due ? ` <span class="mono faint">${shortDate(f.due + "T12:00")}</span>` : ""}</span>
         <span class="right"><button class="quiet-action" data-follow="${f.id}">done</button>${rm("thread", f.id)}</span></li>`)}
+      ${listOf("pets", p.pets, (x) => `<li><span>${esc(x.name)} <span class="mono pet-tag">${esc(x.species || "pet")}</span>${x.notes ? ` <span class="faint">${esc(x.notes)}</span>` : ""}</span>${rm("pet", x.id)}</li>`)}
       ${listOf("life chapters", arcs, (f) => `<li><span>${esc(f.text)}</span>${rm("arc", f.id)}</li>`)}
       ${listOf("what matters to them", facts, (f) => `<li><span>${esc(f.text)}</span>${rm("fact", f.id)}</li>`)}
       ${listOf("people", p.links, (l) => `<li><span>${l.outgoing ? esc(LINK[l.kind]) : `<button class="name" data-person="${l.other_id}">${esc(l.other)}</button> ${esc(LINK_IN[l.kind])}`}
         ${l.outgoing ? `<button class="name" data-person="${l.other_id}">${esc(l.other)}</button>` : esc(p.name)}</span>${rm("link", l.id)}</li>`)}
       ${places ? `<section class="part"><div class="mono">places &amp; hours</div><ul class="list">${places}</ul></section>` : ""}
+      ${listOf("from your contacts", p.contact, (c) => {
+        const v = c.kind === "phone" ? `<a class="name" href="tel:${esc(c.value.replace(/[^+\d]/g, ""))}">${esc(c.value)}</a>`
+          : c.kind === "email" ? `<a class="name" href="mailto:${esc(c.value)}">${esc(c.value)}</a>`
+          : c.kind === "url" && /^https?:/.test(c.value) ? `<a class="name" href="${esc(c.value)}" target="_blank" rel="noopener">${esc(c.value)}</a>`
+          : esc(c.value).replace(/\n/g, "<br>");
+        return `<li><span><span class="mono faint">${esc(c.label && c.kind !== "note" ? `${c.kind} · ${c.label}` : c.kind)}</span>&nbsp; ${v}</span>${rm("contact", c.id)}</li>`;
+      })}
       <form class="add" id="add-form"><div class="kinds mono">${ADD_KINDS.map(([k, label]) => `<button type="button" data-add-kind="${k}" aria-pressed="${addKind === k}">+ ${label}</button>`).join("")}</div>
         <input id="add-text" placeholder="${esc(ADD_PH[addKind])}" aria-label="Add to ${esc(p.name)}" autocomplete="off"></form>
       <div class="page-field">${fieldHtml(`Add a moment with ${p.name}…`)}</div>
@@ -873,7 +1018,16 @@
     $$("[data-edit]").forEach((el) => {
       const before = el.textContent;
       el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } if (e.key === "Escape") { el.textContent = before; el.blur(); } });
-      el.addEventListener("blur", async () => { const v = el.textContent.trim(); if (v !== before.trim()) { await send(`/api/people/${id}`, "PATCH", { [el.dataset.edit]: v }); state = await api("/api/state"); } });
+      el.addEventListener("blur", async () => {
+        let v = el.textContent.trim();
+        if (v === before.trim()) return;
+        if (el.dataset.edit === "birthday") {
+          if (/^\d{1,2}[-/]\d{1,2}$/.test(v)) { const [m, d_] = v.split(/[-/]/); v = `--${m.padStart(2, "0")}-${d_.padStart(2, "0")}`; }
+          else if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { el.textContent = before; return say2("Birthdays look like 2004-03-09, or 03-09 without a year."); }
+        }
+        await send(`/api/people/${id}`, "PATCH", { [el.dataset.edit]: v });
+        state = await api("/api/state");
+      });
     });
     $("#add-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -978,6 +1132,7 @@
       else if (k === "web") await renderWeb();
       else if (k === "places") await renderPlaces();
       else if (k === "recall") await renderRecall();
+      else if (k === "import") renderImport();
       else renderStream();
     } catch (err) {
       if (err.message === "auth") return;
@@ -1009,7 +1164,7 @@
 
   // ── events ──────────────────────────────────────────────────────────
   document.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-back],[data-undo],[data-around],[data-view],[data-pill-x],[data-pill-edit],[data-grade],[data-reveal],[data-chip],[data-remove],[data-add-kind],[data-export]");
+    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-back],[data-undo],[data-around],[data-view],[data-pill-x],[data-pill-edit],[data-grade],[data-reveal],[data-chip],[data-remove],[data-add-kind],[data-export],[data-toggle],[data-venue-more],[data-import-go],[data-import-pick],[data-garden-all]");
     if (!t) return;
     e.preventDefault();
     const d = t.dataset;
@@ -1024,7 +1179,16 @@
     if (d.pillEdit) return editPill(+d.pillEdit);
     if (d.reveal) { drill.revealed = true; return renderRecall(false); }
     if (d.grade) return grade(d.grade);
-    if (d.chip) { const [g, v] = d.chip.split(":"); radarFilter[g] = v; return renderPlaces(); }
+    if (d.chip) { const [g, v] = d.chip.split(":"); radarFilter[g] = v; return renderPlaces(g !== "cat"); }
+    if (d.toggle) {
+      radarFilter[d.toggle] = !radarFilter[d.toggle];
+      await renderPlaces(false);
+      if (d.toggle === "near" && radarFilter.near) nearMe();
+      return;
+    }
+    if (d.gardenAll) { gardenAll = true; return renderGarden(); }
+    if (d.importGo) return importGo();
+    if (d.venueMore) { openVenues.add(+d.venueMore); return renderVenues(); }
     if (d.addKind) {
       addKind = d.addKind;
       $$("[data-add-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.addKind === addKind));
@@ -1075,10 +1239,11 @@
 
   window.addEventListener("popstate", () => {
     const h = location.hash;
+    if (/key=/.test(h)) return;  // a sign-in link: hashchange signs in
     let m;
     view = (m = h.match(/^#p(\d+)$/)) ? { kind: "person", id: +m[1] }
          : (m = h.match(/^#pl(\d+)$/)) ? { kind: "place", id: +m[1] }
-         : ["#around", "#garden", "#web", "#places", "#recall"].includes(h) ? { kind: h.slice(1) } : { kind: "stream" };
+         : ["#around", "#garden", "#web", "#places", "#recall", "#import"].includes(h) ? { kind: h.slice(1) } : { kind: "stream" };
     render();
   });
 
@@ -1097,6 +1262,7 @@
     const hover = matchMedia("(hover: hover)").matches;
     $("#foot").innerHTML = `
       <div class="links mono"><button class="quiet-action" data-around="1">who's around here</button>
+        <button class="quiet-action" data-view="import">import contacts</button>
         <button class="quiet-action" data-export="1">export life archive ↓</button>
         ${c.sms && c.sms_number ? `<span>text ${esc(c.sms_number)}</span>` : ""}</div>
       ${hover ? `<div class="keys"><kbd>/</kbd> or <kbd>${MAC ? "⌘" : "Ctrl"}K</kbd> capture &nbsp; <kbd>1</kbd>–<kbd>5</kbd> views &nbsp; <kbd>r</kbd> recall &nbsp; <kbd>${MAC ? "⌘" : "Ctrl"}Z</kbd> undo</div>` : ""}
@@ -1120,10 +1286,12 @@
       await send("/api/login", "POST", { token: decodeURIComponent(key[1]) }).catch(() => {});
     }
     state = await api("/api/state");
+    $("#gate").hidden = true;
     $("#app").hidden = false;
     renderFoot();
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
+  window.addEventListener("hashchange", () => { if (/key=/.test(location.hash)) boot().catch(() => {}); });
   boot().catch(() => {});
 })();
 </script>

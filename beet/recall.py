@@ -96,6 +96,7 @@ def card(store: Store, person_id: int) -> dict | None:
             "facts": [blank(f["text"]) for f in facts if f["kind"] != "cue"][:2],
             "mutual": mutual,
             "windows": windows,
+            "pets": [{"name": pet["name"], "species": pet["species"]} for pet in store.pets(person_id)],
             "has_photo": bool(p.get("photo")),
             "how_met": blank(p.get("how_met")) or None,
         },

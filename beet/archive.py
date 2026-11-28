@@ -17,7 +17,8 @@ from pathlib import Path
 
 from .store import SCHEMA_VERSION, Store, akas
 
-TABLES = ("people", "moments", "moment_people", "facts", "follow_ups", "places", "person_places", "person_links")
+TABLES = ("people", "moments", "moment_people", "facts", "follow_ups", "places", "person_places", "person_links",
+          "contact_fields", "pets")
 VERB = {"MET_AT": "Met at", "LIVES_IN": "Lives in", "FREQUENTS": "Often at", "WORKED_AT": "Works at"}
 LINK = {"knows": "knows", "introduced_by": "was introduced by", "collaborates_with": "works with"}
 THREAD = {"ask": "Next time", "shared": "Shared", "favor": "Favor"}
@@ -65,6 +66,8 @@ def dossier(snap: dict, person: dict) -> str:
     threads = [f for f in snap["follow_ups"] if f["person_id"] == pid and not f["done"]]
     ties = [e for e in snap["person_places"] if e["person_id"] == pid]
     links = [l for l in snap["person_links"] if pid in (l["from_id"], l["to_id"])]
+    pets = [p for p in snap["pets"] if p["owner_id"] == pid]
+    contact = [c for c in snap["contact_fields"] if c["person_id"] == pid]
 
     out = [f"# {person['name']}", ""]
     meta = []
@@ -77,6 +80,8 @@ def dossier(snap: dict, person: dict) -> str:
     if person.get("relation"):
         meta.append(f"**Who they are:** {person['relation']}")
     meta.append(f"**Circle:** {person['circle']}")
+    if person.get("birthday"):
+        meta.append(f"**Birthday:** {person['birthday'].removeprefix('--')}")
     if person.get("how_met"):
         meta.append(f"**How you met:** {person['how_met']}")
     elif moments:
@@ -91,6 +96,8 @@ def dossier(snap: dict, person: dict) -> str:
 
     section("How to recognize them", [f["text"] for f in facts if f["kind"] == "cue"])
     section("What matters to them", [f["text"] for f in facts if f["kind"] != "cue"])
+    section("Pets", [f"{p['name']}" + (f" ({p['species']})" if p.get("species") else "") + (f" — {p['notes']}" if p.get("notes") else "")
+                     for p in pets])
     standing = {}
     for e in ties:  # one line per place and relation, encounters counted
         key = (e["place_id"], e["relation_type"])
@@ -108,6 +115,10 @@ def dossier(snap: dict, person: dict) -> str:
     ])
     section("Threads", [f"{THREAD.get(t.get('kind') or 'ask', 'Next time')}: {t['text']}" + (f" (by {t['due']})" if t["due"] else "")
                         for t in threads])
+    section("From your contacts", [
+        f"{c['kind'].title()}{' (' + c['label'] + ')' if c.get('label') else ''}: {c['value']}".replace("\n", " ")
+        for c in contact
+    ])
     section("Moments", [f"{m['occurred_at'][:10]} — {m['summary']}" + (f" · {m['place']}" if m.get("place") else "")
                         for m in moments])
     return "\n".join(out).rstrip() + "\n"
@@ -132,6 +143,10 @@ def build_zip(store: Store, photos_dir: Path | None = None) -> bytes:
         z.writestr("README.md", README.format(when=snap["exported_at"], version=snap["schema_version"]))
         z.writestr("archive.json", json.dumps(snap, indent=2, ensure_ascii=False))
         used: set[str] = set()
+        yours = [p for p in snap["pets"] if p["owner_id"] is None]
+        if yours:
+            z.writestr("pets.md", "# Your pets\n\n" + "".join(
+                f"- {p['name']}" + (f" ({p['species']})" if p.get("species") else "") + "\n" for p in yours))
         for person in sorted(snap["people"], key=lambda p: p["name"].lower()):
             name = slug(person["name"])
             if name in used:
