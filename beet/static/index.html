@@ -21,7 +21,7 @@
      Light is paper; dark is obsidian, warmed by beet-root maroon as the day goes on. */
   :root {
     --glow: #E7F0E9; --bg: #FAF8F5; --card: rgba(255, 255, 255, 0.55);
-    --ink: #191A18; --muted: rgba(25, 26, 24, 0.62); --faint: rgba(25, 26, 24, 0.40);
+    --ink: #191A18; --muted: rgba(25, 26, 24, 0.72); --faint: rgba(25, 26, 24, 0.58);
     --line: rgba(25, 26, 24, 0.08); --line-strong: rgba(25, 26, 24, 0.16);
     --sage: #38664E; --beet: #8A3B4B; --root: #5C2433; --ochre: #9A7B3E;
     --serif: "Newsreader", Georgia, serif;
@@ -32,7 +32,7 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --glow: #1A1418; --bg: #0C0C0D; --card: rgba(255, 255, 255, 0.025);
-      --ink: #ECEBE6; --muted: rgba(236, 235, 230, 0.64); --faint: rgba(236, 235, 230, 0.40);
+      --ink: #ECEBE6; --muted: rgba(236, 235, 230, 0.72); --faint: rgba(236, 235, 230, 0.52);
       --line: rgba(236, 235, 230, 0.08); --line-strong: rgba(236, 235, 230, 0.18);
       --sage: #7FAE93; --beet: #D07A8C; --root: #8E3F52; --ochre: #C9A86A;
       color-scheme: dark;
@@ -67,36 +67,93 @@
 
   /* ── frame ────────────────────────────────────────────────────────── */
   .wrap {
-    max-width: 640px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column;
-    padding: calc(24px + env(safe-area-inset-top)) 24px calc(40px + env(safe-area-inset-bottom));
+    max-width: 680px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column;
+    padding: 0 24px calc(40px + env(safe-area-inset-bottom));
   }
   .wrap.wide { max-width: 980px; }
-  header { display: flex; align-items: baseline; gap: 28px; }
+  /* The header stays with you down a long journal, frosted so the page shows through. */
+  header {
+    position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 28px;
+    margin: 0 -24px; padding: calc(14px + env(safe-area-inset-top)) 24px 12px;
+  }
+  header::before {  /* full-bleed frost, only once the page moves under it */
+    content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw);
+    background: color-mix(in srgb, var(--bg) 80%, transparent); border-bottom: 1px solid var(--line);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
+    opacity: 0; transition: opacity .3s;
+  }
+  header.scrolled::before { opacity: 1; }
   .wordmark { font: 400 26px/1 var(--serif); letter-spacing: -0.01em; color: var(--ink); }
   nav { display: flex; gap: 18px; flex: 1; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
-  nav button { color: var(--faint); padding: 6px 0; white-space: nowrap; border-bottom: 1px solid transparent; transition: color .2s, border-color .2s; }
+  nav button { color: var(--faint); padding: 10px 0; white-space: nowrap; border-bottom: 1px solid transparent; transition: color .2s, border-color .2s; }
   nav button:hover { color: var(--ink); }
   nav button[aria-current="page"] { color: var(--ink); border-color: var(--ink); }
   nav .dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--beet); margin-left: 5px; vertical-align: 2px; }
   header .phase { color: var(--faint); white-space: nowrap; }
-  main { flex: 1; padding-top: 7vh; }
+  main { flex: 1; padding-top: 5vh; }
+
+  /* ── tabs: on phones and tablets, the views live under your thumb ── */
+  .tabs { display: none; }
+  @media (max-width: 820px) {
+    .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+    header nav, header .phase { display: none; }
+    header { justify-content: space-between; }
+    .tabs {
+      display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
+      padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      -webkit-backdrop-filter: saturate(1.4) blur(16px); backdrop-filter: saturate(1.4) blur(16px);
+      border-top: 1px solid var(--line);
+    }
+    .tabs button {
+      position: relative; padding: 0; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      min-height: 52px; color: var(--faint); font: 500 10.5px/1 var(--sans); letter-spacing: .01em;
+      -webkit-tap-highlight-color: transparent; transition: color .2s;
+    }
+    .tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+    .tabs button[aria-current="page"] { color: var(--ink); }
+    .tabs button[aria-current="page"] svg { stroke-width: 1.9; }
+    .tabs button:active svg { transform: scale(.9); }
+    .tabs .dot { position: absolute; top: 8px; left: calc(50% + 9px); width: 7px; height: 7px; border-radius: 50%; background: var(--beet); border: 1.5px solid var(--bg); }
+  }
+  @media (max-width: 820px) and (min-width: 600px) {
+    .tabs { grid-template-columns: repeat(5, 120px); justify-content: center; }
+    .tabs button { flex-direction: row; gap: 8px; font-size: 13px; }
+  }
   .view { animation: settle .45s ease both; }
   @keyframes settle { from { opacity: 0; transform: translateY(3px); } }
 
   /* ── the one field ───────────────────────────────────────────────── */
-  .field { border-bottom: 1px solid var(--line-strong); transition: border-color .4s; }
-  .field:focus-within { border-color: var(--sage); }
+  /* A card that reads as a place to write, with a send button you can see and reach. */
+  .field-wrap {
+    border: 1px solid var(--line-strong); border-radius: 20px; background: var(--card); padding: 14px 14px 10px 18px;
+    box-shadow: 0 1px 0 var(--line), 0 18px 36px -30px rgba(0,0,0,.35); transition: border-color .3s, box-shadow .3s;
+  }
+  .field-wrap:focus-within { border-color: color-mix(in srgb, var(--sage) 55%, var(--line-strong)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sage) 10%, transparent), 0 18px 36px -30px rgba(0,0,0,.35); }
   .field textarea {
     display: block; width: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: transparent;
-    color: var(--ink); font: 400 21px/1.45 var(--serif); padding: 4px 0 12px; min-height: 46px; caret-color: var(--sage);
+    color: var(--ink); font: 400 21px/1.45 var(--serif); padding: 2px 4px 8px 0; min-height: 40px; caret-color: var(--sage);
   }
   .field textarea::placeholder { color: var(--faint); font-style: italic; }
-  .mode { display: flex; justify-content: space-between; align-items: center; min-height: 30px; padding-top: 8px; color: var(--faint); }
+  .mode { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; color: var(--faint); }
   .mode .ask { color: var(--sage); }
-  .mode button { color: var(--faint); }
-  .mode button:hover { color: var(--ink); }
-  .busy .mode button { animation: breathe 1s ease-in-out infinite; }
+  .mode #send {
+    flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 16px; border-radius: 999px;
+    background: var(--ink); color: var(--bg); transition: opacity .2s, transform .1s, background-color .2s;
+  }
+  .mode #send:disabled { opacity: .18; cursor: default; }
+  .mode #send:not(:disabled):active { transform: scale(.96); }
+  .mode #send.ask { background: var(--sage); }
+  .busy .mode #send { animation: breathe 1s ease-in-out infinite; }
+  .try { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .try .mono { color: var(--faint); }
+  .try button {
+    text-align: left; padding: 11px 14px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--muted);
+    font: italic 400 16.5px/1.4 var(--serif); transition: border-color .2s, color .2s, background-color .2s;
+  }
+  .try button:hover { border-color: var(--sage); color: var(--ink); background: color-mix(in srgb, var(--sage) 5%, transparent); }
+  .try button b { font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; font-style: normal; color: var(--sage); margin-right: 8px; }
   @keyframes breathe { 50% { opacity: .3; } }
   .suggest { display: flex; flex-wrap: wrap; gap: 4px 16px; }
   .suggest:empty { display: none; }
@@ -133,8 +190,14 @@
   .nudge.due p { color: var(--beet); }
   .nudge .name { font: inherit; color: inherit; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); }
   .nudge .sub { margin-top: 8px; font: 400 15px/1.5 var(--sans); color: var(--muted); }
-  .nudge .acts { margin-top: 12px; display: flex; gap: 18px; }
-  .nudge .acts button { font: italic 400 16px var(--serif); }
+  .nudge .acts { margin-top: 14px; display: flex; gap: 10px; }
+  .nudge .acts button {
+    min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted);
+    font: italic 400 16px var(--serif); transition: border-color .2s, color .2s;
+  }
+  .nudge .acts button:hover { border-color: var(--ink); color: var(--ink); }
+  .nudge .acts button:first-child { border-color: color-mix(in srgb, currentColor 40%, transparent); }
+  .nudge.due .acts button:first-child { color: var(--beet); }
   .empty { margin: 40px 0; font: italic 400 22px/1.35 var(--serif); color: var(--muted); text-wrap: balance; }
   .stream { margin-top: 56px; }
   .day { color: var(--faint); margin: 36px 0 4px; }
@@ -348,16 +411,26 @@
 
   @media (max-width: 560px) {
     .wrap { padding-left: 16px; padding-right: 16px; }
-    header { flex-wrap: wrap; gap: 6px 18px; }
-    nav { order: 3; flex-basis: 100%; gap: 16px; margin: 0 -16px; padding: 0 16px; }
-    header .phase { margin-left: auto; }
-    main { padding-top: 5vh; }
-    .field textarea { font-size: 20px; }
+    header { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+    main { padding-top: 22px; }
+    .field textarea { font-size: 19px; }
+    .field-wrap { padding: 12px 10px 8px 16px; border-radius: 18px; }
+    .nudge { margin-top: 36px; }
+    .nudge p { font-size: 22px; }
+    .stream { margin-top: 40px; }
     .timeline li { grid-template-columns: 1fr; gap: 2px; }
     .title { flex-direction: column-reverse; gap: 14px; }
     .anchors { grid-template-columns: 92px 1fr; }
     .plots { grid-template-columns: repeat(2, 1fr); }
     .grades button { padding: 16px 6px; font-size: 16px; }
+  }
+  /* Fingers, not cursors: every small text control gets a 44px target. */
+  @media (pointer: coarse) {
+    .quiet-action, .chips button, .add .kinds button, .back, footer .links button, .reply button, .legend button {
+      min-height: 44px; display: inline-flex; align-items: center;
+    }
+    footer .links { gap: 0 20px; }
+    .list .rm { opacity: .7; min-height: 44px; min-width: 44px; display: inline-grid; place-items: center; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 </style>
@@ -366,6 +439,7 @@
 <div class="wash" aria-hidden="true"></div>
 <div class="grain" aria-hidden="true"></div>
 
+<nav class="tabs" id="tabs" aria-label="Views" hidden></nav>
 <div class="wrap" id="app" hidden>
   <header>
     <button class="wordmark-btn" data-view="about" aria-label="About Beet">beet</button>
@@ -384,7 +458,14 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const main = $("#main");
   const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
-  const VIEWS = [["stream", "stream"], ["garden", "garden"], ["web", "web"], ["places", "places"], ["recall", "recall"]];
+  const VIEWS = [["stream", "journal"], ["garden", "garden"], ["web", "web"], ["places", "places"], ["recall", "recall"]];
+  const ICONS = {
+    stream: '<path d="M5 6.5h14M5 12h14M5 17.5h8.5"/>',
+    garden: '<path d="M12 21v-8.5"/><path d="M12 12.5c0-4 2.8-6.5 7-6.5 0 4-2.8 6.5-7 6.5z"/><path d="M12 15c0-3.2-2.4-5.5-6-5.5 0 3.2 2.4 5.5 6 5.5z"/>',
+    web: '<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6.5" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M8.1 7.1l7.7-.4M7.1 9l3.8 6.6M16.9 8.5l-3.8 7"/>',
+    places: '<path d="M12 21s-6.5-5.6-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>',
+    recall: '<rect x="4.5" y="5.5" width="12" height="15" rx="2"/><path d="M8 3.5h9.5a2 2 0 0 1 2 2V17"/><path d="M8 11h5M8 14.5h3"/>',
+  };
   let state = null;          // /api/state
   let view = { kind: "stream" };
   let freshId = null;
@@ -490,7 +571,9 @@
   // ── nav & keys ──────────────────────────────────────────────────────
   function renderNav() {
     const current = VIEWS.some(([k]) => k === view.kind) ? view.kind : null;
-    $("#nav").innerHTML = VIEWS.map(([k, label], i) => `<button data-view="${k}" ${current === k ? 'aria-current="page"' : ""} title="${label} (${i + 1})">${label}${k === "recall" && state.recall_due ? '<span class="dot" aria-label="names to revisit"></span>' : ""}</button>`).join("");
+    const due = (k) => k === "recall" && state.recall_due ? '<span class="dot" aria-label="names to revisit"></span>' : "";
+    $("#nav").innerHTML = VIEWS.map(([k, label], i) => `<button data-view="${k}" ${current === k ? 'aria-current="page"' : ""} title="${label} (${i + 1})">${label}${due(k)}</button>`).join("");
+    $("#tabs").innerHTML = VIEWS.map(([k, label]) => `<button data-view="${k}" ${current === k ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span>${label[0].toUpperCase() + label.slice(1)}</span>${due(k)}</button>`).join("");
     $("#app").classList.toggle("wide", view.kind === "web");
   }
 
@@ -498,7 +581,7 @@
   const fieldHtml = (ph) => `
     <form class="field-wrap" id="field" autocomplete="off">
       <div class="field"><textarea id="say" rows="1" placeholder="${esc(ph)}" enterkeyhint="send" aria-label="Tell Beet"></textarea></div>
-      <div class="mode mono"><span id="mode"></span><button type="submit" id="send" hidden>↵ <span id="send-label">remember</span></button></div>
+      <div class="mode mono"><span id="mode"></span><button type="submit" id="send" disabled><span id="send-label">remember</span> <span aria-hidden="true">↵</span></button></div>
     </form>`;
 
   const namesOf = (p) => [p.name, ...(p.aka || [])].map((n) => n.toLowerCase());
@@ -518,15 +601,18 @@
     const update = () => {
       say.style.height = "auto"; say.style.height = say.scrollHeight + "px";
       const m = modeOf(say.value, prefix);
-      sendBtn.hidden = !m;
-      $("#send-label").textContent = m ? m.label : "";
-      mode.innerHTML = m ? `<span class="${m.cls}">${m.label === "ask" ? "asking beet" : m.label === "open" ? "opening" : m.label === "rename" ? "who's who" : prefix ? `a moment with ${esc(prefix.slice(5, -2))}` : "a new moment"}</span>` : "";
+      sendBtn.disabled = !m;
+      sendBtn.classList.toggle("ask", m?.cls === "ask");
+      $("#send-label").textContent = m ? m.label : "remember";
+      mode.innerHTML = m ? `<span class="${m.cls}">${m.label === "ask" ? "asking beet" : m.label === "open" ? "opening" : m.label === "rename" ? "who's who" : prefix ? `a moment with ${esc(prefix.slice(5, -2))}` : "a new moment"}</span>`
+        : `<span>${prefix ? "what happened" : "name · place · a detail"}</span>`;
       if (!suggest) return;
       const word = say.value.trim().split(/\s+/).pop().toLowerCase();
       const hits = word.length >= 2 ? state.people.filter((p) => namesOf(p).some((n) => n.startsWith(word))).slice(0, 3) : [];
       suggest.innerHTML = hits.map((p) => `<button type="button" data-person="${p.id}">${esc(p.name)}<span>${esc(p.hook || p.relation || p.last_seen_ago)}</span></button>`).join("");
     };
     say.addEventListener("input", update);
+    update();
     say.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
       if (e.key === "Escape") { e.stopPropagation(); say.value = ""; update(); say.blur(); }
@@ -634,11 +720,19 @@
         <p class="body">${linkify(m.summary, m.people)}</p>
         <div class="meta">${stamp(m)}<time class="mono">${clock(m.occurred_at)}</time></div></li>`).join("")}</ol>`).join("")}
       </section>` : "";
+    const tries = state.channels.demo && !pills && !lastReply ? `<div class="try"><div class="mono">try one: tap and watch beet read it</div>
+      ${TRIES.map(([k, t]) => `<button type="button" data-try="${esc(t)}"><b>${k}</b>${esc(t)}</button>`).join("")}</div>` : "";
     main.innerHTML = `<div class="view">${fieldHtml(placeholder())}<div class="suggest" id="suggest"></div>
-      <p class="reply" id="reply"></p><div class="pills" id="pills"></div>${nudge}${stream}</div>`;
+      <p class="reply" id="reply"></p><div class="pills" id="pills"></div>${tries}${nudge}${stream}</div>`;
     wireField();
     renderPills();
   }
+
+  const TRIES = [
+    ["remember", "Met Lena at Carlsbad Coffee Shop, tall, studies marine biology, knows Devin, grab lunch Friday"],
+    ["remember", "Met Sam at Bouldering Project, curly red hair, works at Patagonia, knows Priya"],
+    ["ask", "Who did I meet at Oceanside Gym?"],
+  ];
 
   // ── garden: who's thriving, who's new, who might like to hear from you ──
   const THRESHOLD = { family: 14, close: 14, friend: 30, acquaintance: Infinity };
@@ -746,7 +840,8 @@
         n.vx += (W / 2 - n.x) * 0.0025 * alpha; n.vy += (H / 2 - n.y) * 0.004 * alpha;
         if (n !== drag) { n.x += n.vx; n.y += n.vy; }
         n.vx *= 0.55; n.vy *= 0.55;
-        n.x = Math.max(24, Math.min(W - 24, n.x)); n.y = Math.max(18, Math.min(H - 30, n.y));
+        const half = n.pad ??= Math.max(24, String(n.label || "").length * (n.kind === "place" ? 3.7 : 3.6) + 6);  // keep the whole label on screen
+        n.x = Math.max(half, Math.min(W - half, n.x)); n.y = Math.max(18, Math.min(H - 30, n.y));
       });
       alpha = Math.max(0, alpha * 0.982);
     }
@@ -1303,11 +1398,16 @@
 
   // ── events ──────────────────────────────────────────────────────────
   document.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-back],[data-undo],[data-around],[data-view],[data-pill-x],[data-pill-edit],[data-grade],[data-reveal],[data-chip],[data-remove],[data-add-kind],[data-export],[data-toggle],[data-venue-more],[data-import-go],[data-import-pick],[data-garden-all],[data-forget-pick]");
+    const t = e.target.closest("[data-person],[data-place],[data-nudge],[data-follow],[data-back],[data-undo],[data-around],[data-view],[data-pill-x],[data-pill-edit],[data-grade],[data-reveal],[data-chip],[data-remove],[data-add-kind],[data-export],[data-toggle],[data-venue-more],[data-import-go],[data-import-pick],[data-garden-all],[data-forget-pick],[data-try]");
     if (!t) return;
     e.preventDefault();
     const d = t.dataset;
     if (d.view) return go({ kind: d.view });
+    if (d.try) {
+      const say = $("#say");
+      say.value = d.try; say.dispatchEvent(new Event("input"));
+      return $("#field").requestSubmit();
+    }
     if (d.person) return go({ kind: "person", id: +d.person });
     if (d.place) return go({ kind: "place", id: +d.place });
     if (d.back) return history.length > 1 && location.hash ? history.back() : go({ kind: "stream" });
@@ -1393,6 +1493,7 @@
     state = await api("/api/state");
     renderNav(); renderStream();
   }
+  addEventListener("scroll", () => $("#app header").classList.toggle("scrolled", scrollY > 8), { passive: true });
   document.addEventListener("visibilitychange", () => { applyPhase(); refresh(); });
   setInterval(refresh, 60_000);
 
@@ -1413,6 +1514,7 @@
   // ── sign-in & boot ──────────────────────────────────────────────────
   function showGate() {
     $("#app").hidden = true;
+    $("#tabs").hidden = true;
     const gate = $("#gate");
     gate.innerHTML = `<div class="wrap"><header><span class="wordmark">beet</span></header><main>${landingHtml(
       `<button class="go" id="have-key">I have a key</button>`)}
@@ -1441,6 +1543,7 @@
     state = await api("/api/state");
     $("#gate").hidden = true;
     $("#app").hidden = false;
+    $("#tabs").hidden = false;
     renderFoot();
     if (state.channels.demo && !seen() && !location.hash) history.replaceState({}, "", "#about");
     window.dispatchEvent(new PopStateEvent("popstate"));

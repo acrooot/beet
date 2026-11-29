@@ -374,6 +374,10 @@ scored yet. Claude hasn't been measured here; with an API key, one command adds 
 app and key, no volume, no real data, reset whenever it restarts. It includes a sample
 contacts file to try the import. Deploy it with `fly deploy -c fly.seed.toml`.
 
+In demo mode there's no key: anyone with the link walks straight into the sample garden, so
+send friends `https://beet-seed.fly.dev`. Everyone shares one garden, and it starts fresh each
+time the machine wakes. The repo itself is public at https://github.com/acrooot/beet.
+
 ## Development
 
 ```bash
