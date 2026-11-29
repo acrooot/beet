@@ -125,6 +125,8 @@ def create_app(
     app.state.settings = settings
 
     def authorized(request: Request) -> None:
+        if settings.demo:  # the shareable sample garden: no real data, so a plain link opens it
+            return
         supplied = request.cookies.get(COOKIE) or ""
         header = request.headers.get("authorization", "")
         if header.lower().startswith("bearer "):

@@ -187,6 +187,12 @@ def test_api_requires_the_key(client):
     assert client.get("/api/state").status_code == 200  # cookie set
 
 
+def test_the_demo_opens_without_a_key(tmp_path):
+    demo = TestClient(create_app(settings(tmp_path, demo=True)), base_url="https://beet.test")
+    assert demo.get("/api/state").status_code == 200
+    assert demo.get("/api/state").json()["channels"]["demo"] is True
+
+
 def test_shortcut_can_log_with_a_bearer_token(client):
     res = client.post("/api/log", json={"text": "Met Tara at Oceanside Gym", "source": "shortcut"},
                       headers={"Authorization": f"Bearer {TOKEN}"})
